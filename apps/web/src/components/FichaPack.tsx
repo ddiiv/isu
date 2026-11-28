@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import {
-  cantidadesPack, centavos, compararTalles, conDescuento, esClaro, formatearPesos, PACK_TOPE, porcentajePack, rutaPack,
+  cantidadesPack, centavos, compararTalles, conDescuento, esClaro, formatearPesos, fotoPortada, generalesAlFinal, PACK_TOPE, porcentajePack, rutaPack,
   type ConfigPublica, type ProductoDetalle, type VariantePublica,
 } from "@isu/shared/puro";
 import { Foto, SinFoto } from "./Foto";
@@ -104,7 +104,7 @@ export function FichaPack({ p, config, unidades: inicial }: { p: ProductoDetalle
   function agregar(comprarYa = false) {
     const falta = elegidas.findIndex((e) => !varianteDe(e));
     if (falta >= 0) { setAviso(`Elegí ${conTalle ? "talle" : ""}${conTalle && !sinColor ? " y " : ""}${sinColor ? "" : "color"} de la prenda ${falta + 1}.`); document.getElementById(`prenda-${falta + 1}`)?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
-    const foto = (v: VariantePublica) => p.colores.find((c) => c.clave === v.color)?.fotos[0] ?? p.exhibicion[0] ?? null;
+    const foto = (v: VariantePublica) => p.colores.find((c) => c.clave === v.color)?.fotos[0] ?? fotoPortada(p) ?? null;
     // Va como UN pack (aparte de las sueltas de esta prenda): las prendas iguales se agrupan.
     const prendas = new Map<string, { sku: string; cantidad: number; color: string | null; talle: string | null; foto: string | null }>();
     for (const v of variantes) {
@@ -114,11 +114,11 @@ export function FichaPack({ p, config, unidades: inicial }: { p: ProductoDetalle
     }
     // Con el stock de cada variante: si lo que ya hay en el carrito no deja armarlo, no agrega y lo explica.
     const stock = Object.fromEntries(p.variantes.map((v) => [v.sku, v.stock]));
-    const agregado = carrito.agregarPack({ slug: p.slug, nombre: p.nombre, foto: (p.exhibicion[0] ?? foto(variantes[0]!))?.clave ?? null, precio: total, prendas: [...prendas.values()] }, { abrir: !comprarYa, stock });
+    const agregado = carrito.agregarPack({ slug: p.slug, nombre: p.nombre, foto: (fotoPortada(p) ?? foto(variantes[0]!))?.clave ?? null, precio: total, prendas: [...prendas.values()] }, { abrir: !comprarYa, stock });
     if (agregado && comprarYa) router.push("/checkout");
   }
 
-  const fotos = [...p.exhibicion, ...p.colores.flatMap((c) => c.fotos)].filter((f, i, a) => a.findIndex((g) => g.clave === f.clave) === i).slice(0, 8);
+  const fotos = generalesAlFinal([...p.exhibicion, ...p.colores.flatMap((c) => c.fotos)]).filter((f, i, a) => a.findIndex((g) => g.clave === f.clave) === i).slice(0, 8);
   const sinStockParaPack = disponibles < config.packs.minimo;
 
   return (

@@ -109,7 +109,7 @@ export async function cotizar(
   const { rows } = await pool.query<Fila>(
     `SELECT v.sku, v.precio, v.precio_mayorista AS mayorista, v.stock, v.talle, c.nombre AS color, p.nombre, p.slug, p.id AS producto_id, p.peso_gramos, p.alto_cm, p.ancho_cm, p.largo_cm, p.pack,
             (SELECT f.clave FROM tienda.fotos f WHERE f.producto_id = p.id
-               ORDER BY (f.tipo = 'color' AND f.color_id = v.color_id) DESC, (f.tipo = 'exhibicion') DESC, f.orden, f.id LIMIT 1) AS foto
+               ORDER BY (f.tipo = 'color' AND f.color_id = v.color_id) DESC, (f.tipo = 'exhibicion' AND f.color_id IS NULL), (f.tipo = 'exhibicion') DESC, f.orden, f.id LIMIT 1) AS foto
        FROM tienda.variantes v
        JOIN tienda.productos p ON p.id = v.producto_id AND p.visible AND p.en_stocker
        LEFT JOIN tienda.producto_colores c ON c.id = v.color_id

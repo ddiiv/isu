@@ -83,3 +83,19 @@ export function urlFoto(base: string, clave: string, ancho: AnchoFoto | AnchoBan
 /* Las claves las genera la tienda; igual se validan antes de armar una ruta con ellas. */
 /** Clave de una foto de producto: p/<carpeta>/<azar>. La carpeta es al azar (las viejas, el id del producto). */
 export const CLAVE_FOTO = /^p\/(\d{1,9}|[a-f0-9]{12})\/[a-z0-9]{8,40}$/;
+
+/** Lo mínimo de una foto pública que usan estas reglas (sin traer zod al navegador). */
+type FotoSimple = { clave: string; color?: string | null; auto?: "colores" | "guia" };
+
+/**
+ * Orden de las fotos generales (exhibición sin color): detrás de todo, primero las manuales, luego la tarjeta de colores
+ * y al final la guía. 0 = no es general. `color === null` es lo que las distingue de las de modelo (con color).
+ */
+export const puestoGeneral = (f: { color?: string | null; auto?: "colores" | "guia" }) =>
+  f.color !== null ? 0 : f.auto === "colores" ? 2 : f.auto === "guia" ? 3 : 1;
+/** La portada de la ficha: la primera foto de modelo/color; sólo si no hay otra, una general. */
+export const fotoPortada = <T extends FotoSimple>(p: { exhibicion: Array<T & { color: string | null }>; colores: Array<{ fotos: T[] }> }): T | undefined =>
+  p.exhibicion.find((f) => f.color !== null) ?? p.colores.find((c) => c.fotos[0])?.fotos[0] ?? p.exhibicion[0];
+/** Las generales al final (sin tocar el orden del resto). */
+export const generalesAlFinal = <T extends { color?: string | null; auto?: "colores" | "guia" }>(fotos: T[]): T[] =>
+  [...fotos].sort((a, b) => puestoGeneral(a) - puestoGeneral(b));

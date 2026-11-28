@@ -1,4 +1,5 @@
 import type { FotoPublica, ProductoDetalle, ProductoTarjeta } from "./catalogo.js";
+import { generalesAlFinal } from "./fotos.js";
 import { compararTalles } from "./talles.js";
 import { formatearPesos } from "./plata.js";
 import type { ResenaPublica } from "./resenas.js";
@@ -87,25 +88,31 @@ export function envioYDevolucion(ctx: ContextoSeo, precioPrenda?: number) {
 }
 
 function fotosDe(p: ProductoDetalle, color: string | null): FotoPublica[] {
-  // Sin color: todas, la principal primero. Con color: las de ese color y las generales; si no tiene, las del producto (como la ficha).
-  const todas = color
-    ? [...p.exhibicion.filter((f) => f.color === color), ...(p.colores.find((c) => c.clave === color)?.fotos ?? []), ...p.exhibicion.filter((f) => !f.color)]
-    : [...p.exhibicion, ...p.colores.flatMap((c) => c.fotos)];
-  const elegidas = todas.length || color === null ? todas : fotosDe(p, null);
+  // Sin color: todas, la principal primero. Con color: las de ese color y, al final, las generales; si el color no tiene
+  // ninguna propia, las del producto. Las generales van siempre detrás de todo (sólo son la principal si no hay otra foto).
+  const propias = color ? [...p.exhibicion.filter((f) => f.color === color), ...(p.colores.find((c) => c.clave === color)?.fotos ?? [])] : null;
+  if (propias && !propias.length) return fotosDe(p, null);
+  const elegidas = generalesAlFinal(propias ? [...propias, ...p.exhibicion.filter((f) => f.color === null)] : [...p.exhibicion, ...p.colores.flatMap((c) => c.fotos)]);
   return elegidas.filter((f, i) => elegidas.findIndex((g) => g.clave === f.clave) === i);
 }
 
+/** Tope de imágenes por artículo en el catálogo de Meta (la principal y 9 adicionales). */
+const MAX_FOTOS_FEED = 10;
+
 /**
- * Para el catálogo de WhatsApp: las fotos de ese color primero; si el color no tiene, las generales
- * (sin color); y si tampoco hay, las de cualquier otro color del producto: todo artículo sale con
- * alguna foto del producto (el dueño prefiere eso a la imagen de la marca). Sin ninguna foto en
- * todo el producto, sale el relleno de `sinFoto`.
+ * Para el catálogo de WhatsApp: las fotos de ese color (la primera es la principal), después las generales
+ * (manuales, tarjeta de colores y guía); si el color no tiene ninguna propia, sólo las generales y, sin ellas, las de
+ * otros colores del producto: todo artículo sale con alguna foto del producto (el dueño prefiere eso a la imagen de la marca).
+ * Sin ninguna foto en todo el producto, sale el relleno de `sinFoto`. Con más de 10, se recortan las del color
+ * y las manuales, nunca la tarjeta de colores ni la guía.
  */
 function fotosDelColor(p: ProductoDetalle, color: string | null): FotoPublica[] {
-  if (color === null) return fotosDe(p, null);
-  const propias = [...p.exhibicion.filter((f) => f.color === color), ...(p.colores.find((c) => c.clave === color)?.fotos ?? [])];
-  const elegidas = propias.length ? propias : p.exhibicion.some((f) => !f.color) ? p.exhibicion.filter((f) => !f.color) : fotosDe(p, null);
-  return elegidas.filter((f, i) => elegidas.findIndex((g) => g.clave === f.clave) === i);
+  const sinPropias = color !== null && !p.exhibicion.some((f) => f.color === color) && !p.colores.find((c) => c.clave === color)?.fotos.length;
+  // Sin fotos propias, las generales (no las de otro color, que mostrarían una prenda que no es); sin generales, las de otro color.
+  const generales = p.exhibicion.filter((f) => f.color === null);
+  const todas = sinPropias && generales.length ? generalesAlFinal(generales) : fotosDe(p, color);
+  const autos = todas.filter((f) => f.auto);
+  return [...todas.filter((f) => !f.auto).slice(0, MAX_FOTOS_FEED - autos.length), ...autos];
 }
 
 /**

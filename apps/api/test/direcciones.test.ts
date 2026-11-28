@@ -221,7 +221,7 @@ describe("direcciones · localidades de Georef", () => {
 describe("direcciones · rutas de la API", () => {
   const pool = crearPool({ url: DB, max: 4 });
   const redis = new Redis(REDIS, { maxRetriesPerRequest: 1 });
-  const colas: Colas = { async email() {}, async stocker() {}, async envios() {}, async cerrar() {} };
+  const colas: Colas = { async email() {}, async stocker() {}, async envios() {}, async fotosAuto() {}, async cerrar() {} };
   let app: Awaited<ReturnType<typeof construirApp>>;
   const ajuste = (v: Record<string, unknown>) => pool.query("UPDATE tienda.ajustes SET valor = $1 WHERE clave = 'direcciones'", [JSON.stringify({ google: true, georef: true, topeSugerencias: 300, topeLugares: 300, ...v })]);
   const post = (ruta: string, payload: unknown) => app.inject({ method: "POST", url: `/v1/direcciones/${ruta}`, payload: payload as Record<string, unknown> });

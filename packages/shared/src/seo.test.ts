@@ -235,7 +235,7 @@ describe("feed de Google Shopping", () => {
       return [i.image_link, ...i.additional_image_link].map((u) => u.split("/").pop());
     };
     const wa = itemsFeed(conGeneral, ctx, "d", { soloFotosDelColor: true });
-    expect(fotos(wa, "Negro")).toEqual(["principal-1200.webp", "negro1-1200.webp"]);
+    expect(fotos(wa, "Negro")).toEqual(["principal-1200.webp", "negro1-1200.webp", "general-1200.webp"]);
     expect(fotos(wa, "Azul")).toEqual(["general-1200.webp"]);
     // Google sigue mostrando las generales también en el color que tiene propias.
     expect(fotos(itemsFeed(conGeneral, ctx, "d"), "Negro")).toContain("general-1200.webp");
@@ -244,6 +244,30 @@ describe("feed de Google Shopping", () => {
     expect(itemsFeed(sinNada, ctx, "d", { soloFotosDelColor: true }).map((i) => i.color)).toEqual(["Negro", "Negro", "Azul"]);
     expect(fotos(itemsFeed(sinNada, ctx, "d", { soloFotosDelColor: true }), "Azul")).toEqual(["negro1-1200.webp"]);
     expect(itemsFeed(sinNada, ctx, "d").map((i) => i.color)).toContain("Azul");
+  });
+  it("fotos generales: al final, nunca la principal salvo que sea la única; WhatsApp con tope de 10 que conserva colores y guía", () => {
+    const g = (clave: string, auto?: "colores" | "guia") => ({ ...foto(clave), color: null, ...(auto && { auto }) });
+    const nombres = (i: { image_link: string; additional_image_link: string[] }) => [i.image_link, ...i.additional_image_link].map((u) => u.split("/").pop()!.replace("-1200.webp", ""));
+    const base = {
+      // Las generales vienen primero a propósito: la regla las manda atrás igual.
+      exhibicion: [g("guia", "guia"), g("colores", "colores"), g("manual"), { ...foto("modelo"), color: "negro" }],
+      colores: [{ clave: "negro", nombre: "Negro", hex: "#000", fotos: [foto("n1")] }],
+    };
+    for (const opciones of [{}, { soloFotosDelColor: true }]) {
+      expect(nombres(itemsFeed(producto(base), ctx, "d", opciones)[0]!)).toEqual(["modelo", "n1", "manual", "colores", "guia"]);
+    }
+    const unica = producto({ exhibicion: [g("colores", "colores"), g("guia", "guia")], colores: [{ clave: "negro", nombre: "Negro", hex: "#000", fotos: [] }] });
+    expect(nombres(itemsFeed(unica, ctx, "d", { soloFotosDelColor: true })[0]!)).toEqual(["colores", "guia"]);
+    // 12 del color + 2 manuales + las 2 automáticas: se recortan las del color y las manuales.
+    const muchas = producto({
+      exhibicion: [g("manual1"), g("manual2"), g("colores", "colores"), g("guia", "guia")],
+      colores: [{ clave: "negro", nombre: "Negro", hex: "#000", fotos: Array.from({ length: 12 }, (_, i) => foto(`n${i + 1}`)) }],
+    });
+    const wa = nombres(itemsFeed(muchas, ctx, "d", { soloFotosDelColor: true })[0]!);
+    expect(wa).toHaveLength(10);
+    expect(wa[0]).toBe("n1");
+    expect(wa.slice(-2)).toEqual(["colores", "guia"]);
+    expect(wa).not.toContain("manual1");
   });
   it("WhatsApp: variantes con el título del producto, la misma descripción, todas disponibles y una sola principal", () => {
     const precios = new Map([["ISUABEPANNEGS", 10000], ["ISUABEPANNEGM", 10000], ["ISUABEPANAZUS", 10000]]);

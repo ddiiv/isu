@@ -15,6 +15,8 @@ export const FotoPublica = z.object({
   alt: z.string().nullable(),
   /** Foto de la prenda sola (sin modelo): su vista. Las de modelo no lo traen. */
   solo: z.enum(["frente", "espalda"]).optional(),
+  /** Foto general dibujada sola: la tarjeta de colores o la guía de talles. Las generales cargadas a mano no lo traen. */
+  auto: z.enum(["colores", "guia"]).optional(),
 });
 export type FotoPublica = z.infer<typeof FotoPublica>;
 

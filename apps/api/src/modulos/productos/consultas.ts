@@ -26,10 +26,17 @@ const SOLO = /(?:\/| - )solo-(frente|espalda)\s*$/i;
 export const vistaSola = (f: { origen: string | null; alt: string | null }) =>
   (SOLO.exec(f.origen ?? "") ?? SOLO.exec(f.alt ?? ""))?.[1]!.toLowerCase() as "frente" | "espalda" | undefined;
 
+/** Foto general: de exhibición y sin color. Va detrás de todo y sólo es portada si el producto no tiene otra foto. */
+const esGeneral = (f: { tipo: string; color_id: number | null }) => f.tipo === "exhibicion" && f.color_id === null;
+/** Lo mismo en SQL, como puesto: 0 las demás, 2 las manuales, 3 la tarjeta de colores y 4 la guía de talles (las dos automáticas). */
+const GENERAL_AL_FINAL = (a = "") =>
+  `(CASE WHEN ${a}tipo = 'exhibicion' AND ${a}color_id IS NULL THEN CASE ${a}origen WHEN 'auto/colores' THEN 3 WHEN 'auto/guia' THEN 4 ELSE 2 END ELSE 0 END)`;
+
 const foto = (f: FilaFoto | undefined): FotoPublica | null => {
   if (!f) return null;
   const solo = vistaSola(f);
-  return { clave: f.clave, ancho: f.ancho, alto: f.alto, alt: f.alt, ...(solo && { solo }) };
+  const auto = esGeneral(f) ? (f.origen === "auto/colores" ? "colores" : f.origen === "auto/guia" ? "guia" : undefined) : undefined;
+  return { clave: f.clave, ancho: f.ancho, alto: f.alto, alt: f.alt, ...(solo && { solo }), ...(auto && { auto }) };
 };
 
 export async function tarjetas(pool: pg.Pool, productos: FilaProducto[], mostrarAgotados: boolean, desc: Descuentos): Promise<ProductoTarjeta[]> {
@@ -46,7 +53,7 @@ export async function tarjetas(pool: pg.Pool, productos: FilaProducto[], mostrar
     ),
     pool.query<FilaFoto>(
       `SELECT producto_id, tipo, color_id, clave, ancho, alto, alt, origen FROM tienda.fotos
-        WHERE producto_id = ANY($1::int[]) ORDER BY (tipo = 'exhibicion') DESC, orden, id`,
+        WHERE producto_id = ANY($1::int[]) ORDER BY ${GENERAL_AL_FINAL()}, (tipo = 'exhibicion') DESC, orden, id`,
       [ids],
     ),
     // Etapa 8: si se vende en pack y el resumen de sus reseñas.
@@ -88,18 +95,21 @@ export async function tarjetas(pool: pg.Pool, productos: FilaProducto[], mostrar
     // Sin foto sola de frente: la primera de exhibición; si no hay, la de color del primer color con stock.
     const primerColor = colores.find((c) => c.hay) ?? colores[0];
     const idPrimer = (C.get(p.id) ?? []).find((c) => c.clave === primerColor?.clave)?.id;
+    // Las generales van al final y sólo son portada si no hay ninguna otra foto.
     const ordenadas = [
-      ...fotos.filter((f) => f.tipo === "exhibicion"),
+      ...fotos.filter((f) => f.tipo === "exhibicion" && !esGeneral(f)),
       ...fotos.filter((f) => f.tipo === "color" && f.color_id === idPrimer),
       ...fotos.filter((f) => f.tipo === "color" && f.color_id !== idPrimer),
+      ...fotos.filter(esGeneral),
     ];
     // La del primer color con stock; si ese no la tiene, la de otro color (primero los que hay).
     const porColor = [...colores].sort((a, b) => Number(b.hay) - Number(a.hay))
       .map((c) => frenteDe((C.get(p.id) ?? []).find((x) => x.clave === c.clave)?.id)).find(Boolean);
     const principal = frenteDe(idPrimer) ?? porColor ?? frentes[0] ?? ordenadas[0];
     const resto = ordenadas.filter((f) => f !== principal);
-    const modelos = resto.filter((f) => !vistaSola(f));
-    const segunda = (principal && modelos.find((f) => f.color_id === principal.color_id)) ?? modelos[0] ?? resto[0];
+    const sinGenerales = resto.filter((f) => !esGeneral(f));
+    const modelos = sinGenerales.filter((f) => !vistaSola(f));
+    const segunda = (principal && modelos.find((f) => f.color_id === principal.color_id)) ?? modelos[0] ?? sinGenerales[0];
     salida.push({
       id: p.id,
       slug: p.slug,
@@ -222,7 +232,7 @@ export async function fotosDelMenu(pool: pg.Pool): Promise<Array<{ categoria: st
        CROSS JOIN LATERAL (
          SELECT p.slug, p.nombre, f.clave, f.ancho, f.alto
            FROM tienda.productos p
-           JOIN LATERAL (SELECT clave, ancho, alto FROM tienda.fotos WHERE producto_id = p.id ORDER BY (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
+           JOIN LATERAL (SELECT clave, ancho, alto FROM tienda.fotos WHERE producto_id = p.id ORDER BY ${GENERAL_AL_FINAL()}, (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
           WHERE ${PUBLICABLE} AND ${CON_STOCK}
             AND EXISTS (SELECT 1 FROM tienda.producto_categorias pcm JOIN tienda.categorias cm ON cm.id = pcm.categoria_id AND cm.visible
                          WHERE pcm.producto_id = p.id AND (cm.id = arriba.id OR cm.padre_id = arriba.id))
@@ -296,7 +306,7 @@ export async function detalle(pool: pg.Pool, slug: string, desc: Descuentos): Pr
       [p.id],
     ),
     pool.query<FilaColor>("SELECT id, producto_id, clave, nombre, hex FROM tienda.producto_colores WHERE producto_id = $1 AND activo ORDER BY orden, id", [p.id]),
-    pool.query<FilaFoto>("SELECT producto_id, tipo, color_id, clave, ancho, alto, alt, origen FROM tienda.fotos WHERE producto_id = $1 ORDER BY orden, id", [p.id]),
+    pool.query<FilaFoto>(`SELECT producto_id, tipo, color_id, clave, ancho, alto, alt, origen FROM tienda.fotos WHERE producto_id = $1 ORDER BY ${GENERAL_AL_FINAL()}, orden, id`, [p.id]),
     pool.query<{ nombre: string; slug: string; padre_nombre: string | null; padre_slug: string | null }>(
       `SELECT c.nombre, c.slug, pa.nombre AS padre_nombre, pa.slug AS padre_slug
          FROM tienda.categorias c LEFT JOIN tienda.categorias pa ON pa.id = c.padre_id
@@ -404,8 +414,8 @@ export async function slugsPublicables(pool: pg.Pool) {
   // Con hasta 5 fotos (la principal primero): el sitemap las declara y Google Imágenes las encuentra antes.
   const { rows } = await pool.query<{ slug: string; nombre: string; actualizado_en: Date; fotos: string[] }>(
     `SELECT p.slug, p.nombre, GREATEST(p.actualizado_en, max(v.actualizado_en)) AS actualizado_en,
-            COALESCE((SELECT array_agg(f.clave ORDER BY (f.tipo = 'exhibicion') DESC, f.orden, f.id)
-                        FROM (SELECT * FROM tienda.fotos f WHERE f.producto_id = p.id ORDER BY (f.tipo = 'exhibicion') DESC, f.orden, f.id LIMIT 5) f), '{}') AS fotos
+            COALESCE((SELECT array_agg(f.clave ORDER BY ${GENERAL_AL_FINAL("f.")}, (f.tipo = 'exhibicion') DESC, f.orden, f.id)
+                        FROM (SELECT * FROM tienda.fotos f WHERE f.producto_id = p.id ORDER BY ${GENERAL_AL_FINAL("f.")}, (f.tipo = 'exhibicion') DESC, f.orden, f.id LIMIT 5) f), '{}') AS fotos
        FROM tienda.productos p JOIN tienda.variantes v ON v.producto_id = p.id AND v.activo
       WHERE ${PUBLICABLE} GROUP BY p.id ORDER BY p.id LIMIT 45000`,
   );

@@ -11,6 +11,8 @@ import { TIPOS_AVISO, type Envios, type TipoAviso } from "./envios/envios.js";
 import type { Carritos } from "./correo/carritos.js";
 import type { Whatsapp } from "@isu/envios";
 import type { Conversiones } from "./meta/conversiones.js";
+import { regenerarFotosAuto } from "./fotos/auto.js";
+import type { Almacen } from "@isu/almacen";
 
 /*
  * Qué hace cada trabajo de cada cola.
@@ -37,6 +39,8 @@ import type { Conversiones } from "./meta/conversiones.js";
  * envios/empleados       venta pagada: al grupo de WhatsApp de los empleados, por el portal mayorista (API).
  * envios/avisar          un WhatsApp: «pago recibido» (API) o el que se manda a mano desde el pedido.
  * envios/preparar        prepara solo el envío de un pedido recién pagado (lo hace la API).
+ * fotos/auto            dibuja la guía de talles y la tarjeta de colores de un producto (fotos generales «auto/…»); lo encola la API al
+ *                        cambiar guías, colores, nombre o fotos, y este worker al sincronizar el catálogo.
  * pagos/vencer · pagos/conciliar-mp · pagos/conciliar-transferencias   los corre la API (tiene la lógica del pedido);
  *                   el worker sólo marca el ritmo (cada 1 y 10 minutos).
  */
@@ -63,6 +67,8 @@ export interface Extras {
   conversiones?: Conversiones;
   /** El PDF del pedido para el cliente (cabecera de «aviso_pedido_pagado»); null si el pedido no existe. */
   pdfPedido?: (numero: string) => Promise<Buffer | null>;
+  /** Dónde están las fotos (FOTOS_DIR o R2) y a quién avisar cuando una imagen cambia; sin almacén no se dibujan. */
+  fotosAuto?: { pool: pg.Pool; fotos: Almacen | null; invalidar: Invalidador; encolar: (slugs: string[]) => Promise<unknown> };
 }
 
 const NUMERO = /^ISU-\d{4,10}$/;
@@ -100,7 +106,7 @@ export function crearProcesadores(deps?: Dependencias, extras: Extras = {}): Rec
         const cat = await d.stocker.catalogo();
         await d.redis.set(CLAVE_NEGOCIO, String(cat.negocio));
         const r = await registrar(d.pool, "catalogo", () => aplicarCatalogo(d.pool, cat));
-        if (r.cambios > 0) await d.invalidar(r.afectados);
+        if (r.cambios > 0) { await d.invalidar(r.afectados); await extras.fotosAuto?.encolar(r.afectados); }
         // Los renglones de stock son muchos (uno por venta): se guardan una semana.
         await d.pool.query("DELETE FROM tienda.sincronizaciones WHERE tipo = 'stock' AND inicio < now() - interval '7 days'");
         if (cat.truncado) console.warn(`[stocker] el catálogo vino cortado (truncado): se aplicaron ${cat.productos.length} productos y no se dio de baja ninguno.`);
@@ -164,6 +170,15 @@ export function crearProcesadores(deps?: Dependencias, extras: Extras = {}): Rec
 
       // Stocker ya no recibe clientes (el comprador viaja en el pedido): los que hayan quedado en la cola se descartan.
       cliente: async () => ({ omitido: "Stocker no recibe clientes de la tienda" }),
+    },
+    fotos: {
+      auto: async (t) => {
+        const f = extras.fotosAuto;
+        const slug = String(t.data?.slug ?? "");
+        if (!f?.fotos) throw sinReintento("Sin dónde guardar las fotos (FOTOS_DIR o R2)");
+        if (!/^[a-z0-9-]{1,100}$/.test(slug)) throw sinReintento("Producto inválido");
+        return regenerarFotosAuto({ pool: f.pool, fotos: f.fotos, invalidar: f.invalidar }, slug);
+      },
     },
     notificaciones: {
       email: async (t) => {

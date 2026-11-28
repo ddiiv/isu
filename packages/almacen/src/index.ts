@@ -137,6 +137,7 @@ export function almacenDeComprobantes(env: NodeJS.ProcessEnv = process.env): Alm
   return null;
 }
 export * from "./procesar.js";
+export * from "./dibujo.js";
 
 /** Etiquetas de envío: el mismo lugar privado que los comprobantes (otra carpeta, otro patrón). */
 export function almacenDeEtiquetas(env: NodeJS.ProcessEnv = process.env): Almacen | null {

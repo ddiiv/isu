@@ -104,7 +104,7 @@ export async function rutasResenas(app: FastifyInstance, deps: { pool: pg.Pool; 
              FROM tienda.resenas r
              LEFT JOIN tienda.productos p ON p.id = r.producto_id AND p.visible AND p.en_stocker
              LEFT JOIN LATERAL (SELECT clave, ancho, alto FROM tienda.fotos WHERE producto_id = p.id
-                                 ORDER BY (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
+                                 ORDER BY (tipo = 'exhibicion' AND color_id IS NULL), (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
             WHERE r.estado = 'publicada' AND r.texto IS NOT NULL AND length(r.texto) >= 15 AND r.estrellas >= 4
               AND (r.producto_id IS NULL OR p.id IS NOT NULL)
             ORDER BY r.creado_en DESC LIMIT 12`,
@@ -155,7 +155,7 @@ export async function rutasResenas(app: FastifyInstance, deps: { pool: pg.Pool; 
          FROM tienda.pedido_items i
          JOIN tienda.productos p ON p.id = i.producto_id
          LEFT JOIN LATERAL (SELECT clave, ancho, alto FROM tienda.fotos WHERE producto_id = p.id
-                             ORDER BY (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
+                             ORDER BY (tipo = 'exhibicion' AND color_id IS NULL), (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
         WHERE i.pedido_id = $1 AND i.producto_id IS NOT NULL
         ORDER BY i.producto_id, i.id`,
       [pedidoId],

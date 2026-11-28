@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { conDescuento, centavos, descripcionAutomatica, esClaro, formatearPesos, maxPorcentajePack, normalizarTalle, rutaPack, type ConfigPublica, type FotoPublica, type ProductoDetalle } from "@isu/shared/puro";
+import { conDescuento, centavos, descripcionAutomatica, esClaro, fotoPortada, formatearPesos, maxPorcentajePack, normalizarTalle, puestoGeneral, rutaPack, type ConfigPublica, type FotoPublica, type ProductoDetalle } from "@isu/shared/puro";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ResumenEstrellas } from "./Estrellas";
@@ -26,12 +26,14 @@ import { src, srcVideo } from "@/lib/fotos";
  */
 /** Primero las de modelo; al final la prenda sola, de frente y de espalda (sin cambiar el orden dentro de cada grupo). */
 const PUESTO = { frente: 1, espalda: 2 } as const;
-const soloAlFinal = (fotos: FotoPublica[]) => [...fotos].sort((a, b) => (a.solo ? PUESTO[a.solo] : 0) - (b.solo ? PUESTO[b.solo] : 0));
+/** Y después de todo, las generales: las manuales, la tarjeta de colores y la guía de talles. */
+const puesto = (f: FotoPublica & { color?: string | null }) => puestoGeneral(f) ? 10 + puestoGeneral(f) : f.solo ? PUESTO[f.solo] : 0;
+const soloAlFinal = (fotos: FotoPublica[]) => [...fotos].sort((a, b) => puesto(a) - puesto(b));
 
 export function FichaProducto({ p, config }: { p: ProductoDetalle; config: ConfigPublica }) {
   const hay = (c: string | null) => p.variantes.some((v) => v.color === c && v.stock > 0);
   // Abre en el color de la foto principal (la primera de exhibición), si hay stock; si no, en el primero que tenga.
-  const dePrincipal = p.exhibicion[0]?.color ?? null;
+  const dePrincipal = p.exhibicion.find((f) => f.color !== null)?.color ?? null;
   const primerConStock = (dePrincipal && hay(dePrincipal) ? dePrincipal : null)
     ?? p.colores.find((c) => hay(c.clave))?.clave ?? p.colores[0]?.clave ?? null;
   const [color, setColor] = useState<string | null>(primerConStock);
@@ -98,7 +100,7 @@ export function FichaProducto({ p, config }: { p: ProductoDetalle; config: Confi
   function agregar(comprarYa: boolean) {
     if (conTalle && !talle) { setAvisoTalle(true); return; }
     if (!listo || !variante) return;
-    const foto = colorActual?.fotos[0] ?? p.exhibicion[0] ?? null;
+    const foto = colorActual?.fotos[0] ?? fotoPortada(p) ?? null;
     // Si las que quedan ya están en el carrito (por ejemplo, dentro de un pack), no agrega y lo explica.
     const agregada = carrito.agregar({
       sku: variante.sku, nombre: p.nombre, slug: p.slug,

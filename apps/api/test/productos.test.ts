@@ -165,6 +165,42 @@ describe("grilla por categoría", () => {
       await invalidar();
     }
   });
+  it("las fotos generales (sin color) van detrás de todo y no son portada; si no hay otra foto, sí", async () => {
+    const invalidar = async () => { await redis.publish(CANAL_INVALIDAR, "{}"); await new Promise((r) => setTimeout(r, 150)); };
+    const ids = (await pool.query("SELECT id, stocker_id FROM tienda.productos WHERE stocker_id = ANY($1)", [[BASE + 1, BASE + 5]])).rows;
+    const remera = ids.find((x) => x.stocker_id === BASE + 1).id, jogger = ids.find((x) => x.stocker_id === BASE + 5).id;
+    // Con orden bajo (0, 1, 2) y en el orden inverso al esperado: la regla tiene que mandarlas atrás igual.
+    const generales = (id: number, claves: string[]) => pool.query(
+      `INSERT INTO tienda.fotos (producto_id, tipo, color_id, clave, orden, origen, ancho, alto)
+       SELECT $1, 'exhibicion', NULL, c, o, x, 1200, 1500 FROM unnest($2::text[], $3::text[], $4::int[]) AS t(c, x, o)`,
+      [id, claves, claves.map((c) => (c.endsWith("guia") ? "auto/guia" : c.endsWith("colores") ? "auto/colores" : "mano")), claves.map((_, i) => i)]);
+    await generales(remera, ["p/qa-gen/guia", "p/qa-gen/colores", "p/qa-gen/manual"]);
+    await generales(jogger, ["p/qa-gen/jogger-colores"]);
+    try {
+      await invalidar();
+      const p = (await get("/v1/productos?categoria=mujer&sub=remeras-y-tops")).json().productos.find((x: { nombre: string }) => x.nombre === "Remera qa oversize");
+      expect(p.foto.clave).toMatch(/x2aaaa$/);
+      expect(p.fotoHover.clave).toMatch(/x1aaaa$/);
+      const ficha = (await get("/v1/productos/remera-qa-oversize")).json();
+      expect(ficha.exhibicion.map((f: { clave: string }) => f.clave).slice(-3)).toEqual(["p/qa-gen/manual", "p/qa-gen/colores", "p/qa-gen/guia"]);
+      expect(ficha.exhibicion.at(-1)).toMatchObject({ auto: "guia", color: null });
+      expect(ficha.exhibicion[0].clave).toMatch(/x2aaaa$/);
+      const remeraSlug = (await get("/v1/productos-slugs")).json().find((x: { slug: string }) => x.slug === "remera-qa-oversize");
+      expect(remeraSlug.fotos[0]).toMatch(/x2aaaa$/);
+      // El sitemap declara hasta 5 fotos: las generales entran al final (la guía queda fuera).
+      expect(remeraSlug.fotos.slice(-2)).toEqual(["p/qa-gen/manual", "p/qa-gen/colores"]);
+      // Sin ninguna otra foto, la general es la portada (y no hay hover).
+      const j = (await get("/v1/productos?categoria=hombre")).json().productos.find((x: { nombre: string }) => x.nombre === "Jogger qa hombre");
+      expect(j.foto).toMatchObject({ clave: "p/qa-gen/jogger-colores", auto: "colores" });
+      expect(j.fotoHover).toBeNull();
+      const menu = (await get("/v1/menu")).json().categorias.flatMap((c: { productos: Array<{ slug: string; foto: { clave: string } }> }) => c.productos);
+      // El menú sólo muestra 2 por categoría: la remera puede no estar, pero si está, no con una general.
+      expect(menu.filter((x: { slug: string }) => x.slug === "remera-qa-oversize").every((x: { foto: { clave: string } }) => !x.foto.clave.startsWith("p/qa-gen/"))).toBe(true);
+    } finally {
+      await pool.query("DELETE FROM tienda.fotos WHERE producto_id = ANY($1) AND clave LIKE 'p/qa-gen/%'", [[remera, jogger]]);
+      await invalidar();
+    }
+  });
   it("los agotados van al final, marcados", async () => {
     const ps = qa((await get("/v1/productos?categoria=mujer")).json().productos);
     expect(ps.at(-1)).toMatchObject({ nombre: "Calza qa agotada", agotado: true });

@@ -40,10 +40,12 @@ let dirFotos = "";
 let dirComprobantes = "";
 
 const enviados: Array<{ tipo: string; nombre: string; datos: Record<string, unknown> }> = [];
+const fotosEncoladas: string[] = [];
 const colas: Colas = {
   async email(plantilla, para, datos) { enviados.push({ tipo: "email", nombre: plantilla, datos: { ...datos, para } }); },
   async stocker(nombre, datos) { enviados.push({ tipo: "stocker", nombre, datos }); },
   async envios(nombre, datos) { enviados.push({ tipo: "envios", nombre, datos }); },
+  async fotosAuto(slugs) { fotosEncoladas.push(...slugs); },
   async cerrar() {},
 };
 
@@ -559,16 +561,20 @@ describe("guías de talles", () => {
     expect(todos.productos.find((p: { sku: string }) => p.sku === "QA-ADM-5")).toMatchObject({ coincide: false, talles: ["M", "XXL"] });
   });
   it("asociada, la ficha del producto la muestra; al editarla se regeneran esas fichas", async () => {
+    fotosEncoladas.length = 0;
     const r = await req("POST", `/v1/admin/guias-talles/${guiaId}/productos`, operador, { agregar: [ids["qa-adm-1"], ids["qa-adm-2"], ids["qa-adm-3"]] });
     expect(r.json().cambiados).toBe(3);
+    // Asignar la guía manda a dibujar su imagen de cada producto.
+    expect(fotosEncoladas.sort()).toEqual(["qa-adm-1", "qa-adm-2", "qa-adm-3"]);
     const p = (await app.inject("/v1/productos/qa-adm-1")).json();
     expect(p.guiaTalles).toMatchObject({ nombre: "QA adm remera regular", tipo: "adulto" });
     expect(p.guiaTalles.medidas.map((m: { clave: string; tipo: string }) => `${m.clave}:${m.tipo}`)).toEqual(["pecho:cuerpo", "cintura:cuerpo", "largo:prenda"]);
     expect(p.guiaTalles.filas.map((f: { talle: string }) => f.talle)).toEqual(["S", "M", "L"]);
-    enviados.length = 0;
+    enviados.length = 0; fotosEncoladas.length = 0;
     await req("PUT", `/v1/admin/guias-talles/${guiaId}`, operador, guia({ nota: "Nueva nota" }));
     const inv = enviados.find((e) => e.nombre === "invalidar")!;
     expect((inv.datos.slugs as string[]).sort()).toEqual(["qa-adm-1", "qa-adm-2", "qa-adm-3"]);
+    expect(fotosEncoladas.sort()).toEqual(["qa-adm-1", "qa-adm-2", "qa-adm-3"]); // y editar la guía, lo mismo
     expect((await app.inject("/v1/productos/qa-adm-1")).json().guiaTalles.nota).toBe("Nueva nota");
   });
   it("sin guía, la ficha no muestra ninguna", async () => {
@@ -1618,6 +1624,30 @@ describe("guías de talles con Excel (etapa 10)", () => {
     const hojas = leerXlsx(x.rawPayload);
     expect(hojas.find((h) => h.nombre === "QA Excel nueva")?.filas).toEqual([["Medida", "1", "2", "3 (L)"], ["Ancho muslo", 26, "27,5", "28-29"], ["Bota", "-", 20, 21]]);
     await pool.query("DELETE FROM tienda.guias_talles WHERE nombre = 'QA Excel nueva'");
+  });
+  it("importar una guía que ya tiene productos manda a dibujar su imagen", async () => {
+    const { escribirXlsx } = await import("../src/lib/xlsx.js");
+    const g = (await pool.query("SELECT id FROM tienda.guias_talles WHERE nombre = 'Remera Clasica'")).rows[0].id;
+    await pool.query("UPDATE tienda.productos SET guia_talles_id = $2 WHERE id = $1", [ids["qa-adm-5"], g]);
+    fotosEncoladas.length = 0;
+    const r = await subir(Buffer.from(escribirXlsx([{ nombre: "Remera Clasica", filas: [["Medida", "S", "M"], ["Ancho Pecho", 56, 58]] }])), operador);
+    expect(r.statusCode, r.body).toBe(200);
+    expect(fotosEncoladas).toEqual(["qa-adm-5"]);
+    await pool.query("UPDATE tienda.productos SET guia_talles_id = NULL WHERE id = $1", [ids["qa-adm-5"]]);
+  });
+});
+
+describe("pasada para todos: imágenes automáticas", () => {
+  it("sólo operador o más; encola todos los productos publicados", async () => {
+    expect((await req("POST", "/v1/admin/fotos-auto/regenerar", undefined)).statusCode).toBe(401);
+    expect((await req("POST", "/v1/admin/fotos-auto/regenerar", lectura2)).statusCode).toBe(403);
+    fotosEncoladas.length = 0;
+    const r = await req("POST", "/v1/admin/fotos-auto/regenerar", operador);
+    expect(r.statusCode, r.body).toBe(200);
+    const publicados = (await pool.query("SELECT count(*)::int n FROM tienda.productos WHERE visible AND en_stocker")).rows[0].n;
+    expect(r.json()).toEqual({ ok: true, productos: publicados });
+    expect(fotosEncoladas).toHaveLength(publicados);
+    expect(fotosEncoladas).toContain("qa-adm-1");
   });
 });
 

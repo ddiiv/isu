@@ -37,6 +37,7 @@ const colas: Colas = {
   async email(plantilla, para, datos) { enviados.push({ tipo: "email", nombre: plantilla, datos: { ...datos, para } }); },
   async stocker(nombre, datos) { enviados.push({ tipo: "stocker", nombre, datos }); },
   async envios(nombre, datos) { enviados.push({ tipo: "envios", nombre, datos }); },
+  async fotosAuto() {},
   async cerrar() {},
 };
 const mails = (plantilla: string) => enviados.filter((e) => e.tipo === "email" && e.nombre === plantilla);

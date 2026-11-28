@@ -65,6 +65,8 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     deps.cache.limpiar();
     await deps.redis.publish(deps.canalInvalidar, JSON.stringify({ etiquetas: ["catalogo"] })).catch(() => 0);
     await deps.colas.stocker("invalidar", { slugs: slugs.slice(0, 500) });
+    // Cambiaron colores, nombre, guía o fotos: la guía de talles y la tarjeta de colores se dibujan de nuevo (si cambiaron los datos).
+    await deps.colas.fotosAuto(slugs);
   }
   const slugsDe = async (ids: number[]) => (await pool.query<{ slug: string }>("SELECT slug FROM tienda.productos WHERE id = ANY($1::int[])", [ids])).rows.map((r) => r.slug);
 
@@ -531,7 +533,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
       }
       // Las fotos de isu-fotos reemplazan las que el color traía de antes (las que no vienen de isu-fotos, con o sin origen de la importación): si no, el tope de 5 por color no deja entrar las nuevas.
       // También salen las generales viejas del producto (con modelo y sin color).
-      if (f.reemplazarViejas && color) viejas = (await cli.query<{ clave: string }>("DELETE FROM tienda.fotos WHERE producto_id = $1 AND (color_id = $2 OR (tipo = 'exhibicion' AND color_id IS NULL)) AND (origen IS NULL OR origen NOT LIKE 'ia/%') RETURNING clave", [f.productoId, color])).rows.map((r) => r.clave);
+      if (f.reemplazarViejas && color) viejas = (await cli.query<{ clave: string }>("DELETE FROM tienda.fotos WHERE producto_id = $1 AND (color_id = $2 OR (tipo = 'exhibicion' AND color_id IS NULL)) AND (origen IS NULL OR (origen NOT LIKE 'ia/%' AND origen NOT LIKE 'auto/%')) RETURNING clave", [f.productoId, color])).rows.map((r) => r.clave);
       if (orden === null) {
         orden = (await cli.query<{ n: number }>(
           "SELECT COALESCE(max(orden) + 1, 0)::int AS n FROM tienda.fotos WHERE producto_id = $1 AND tipo = $2 AND color_id IS NOT DISTINCT FROM $3", [f.productoId, tipo, color])).rows[0]!.n;
@@ -646,6 +648,15 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     await auditar(pool, a, "ordenar_fotos", "producto", req.params.id, { ids: req.body.ids }, ip(req));
     await invalidar(await slugsDe([req.params.id]));
     return { ok: true, ordenadas: r.rowCount };
+  });
+
+  /** Pasada para todos: dibuja de nuevo la guía de talles y los colores de cada producto publicado (los que no cambiaron no se tocan). */
+  api.post("/v1/admin/fotos-auto/regenerar", async (req) => {
+    const a = await exigir(pool, req, "operador");
+    const slugs = (await pool.query<{ slug: string }>("SELECT slug FROM tienda.productos WHERE visible AND en_stocker ORDER BY id")).rows.map((r) => r.slug);
+    await auditar(pool, a, "regenerar_fotos_auto", "producto", null, { productos: slugs.length }, ip(req));
+    await deps.colas.fotosAuto(slugs);
+    return { ok: true, productos: slugs.length };
   });
 
   // ── Video del producto: uno por producto, entra como borrador y se publica a mano ──

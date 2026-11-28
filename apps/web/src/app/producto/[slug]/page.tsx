@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
-import { descripcionProducto, tituloProducto, jsonLdProducto, leerRutaPack, maxPorcentajePack, rutaPack, slug as esquemaSlug } from "@isu/shared";
+import { descripcionProducto, fotoPortada, tituloProducto, jsonLdProducto, leerRutaPack, maxPorcentajePack, rutaPack, slug as esquemaSlug } from "@isu/shared";
 import { obtenerConfig, obtenerProducto, obtenerResenas } from "@/lib/api";
 import { src } from "@/lib/fotos";
 import { contextoSeo } from "@/lib/seo";
@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const [r, config] = await Promise.all([cargar(params), obtenerConfig()]);
   if (!r) return {};
   const { p, pack } = r;
-  const foto = p.exhibicion[0] ?? p.colores.find((c) => c.fotos[0])?.fotos[0];
+  const foto = fotoPortada(p);
   const imagenes = foto ? [{ url: src(foto, 1200), width: foto.ancho ?? undefined, height: foto.alto ?? undefined, alt: foto.alt ?? p.nombre }] : undefined;
   if (pack) {
     const titulo = `Pack x${pack} ${p.nombre}`;

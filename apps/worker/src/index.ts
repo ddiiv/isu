@@ -10,6 +10,7 @@ import { crearCorreo } from "./correo/enviar.js";
 import { crearCarritos } from "./correo/carritos.js";
 import { crearInvalidador } from "./stocker/invalidar.js";
 import { crearTransportes } from "@isu/envios";
+import { almacenDeFotos } from "@isu/almacen";
 import { crearEnvios } from "./envios/envios.js";
 import { cargarPedido } from "./correo/pedido.js";
 import { crearConversiones } from "./meta/conversiones.js";
@@ -81,13 +82,18 @@ void Promise.all([conexion.config("GET", "maxmemory-policy"), conexion.config("G
 const pool = crearPool({ url: env.DATABASE_URL, ssl: env.DB_SSL, max: 4, nombreApp: "isu-tienda-worker" });
 const colaStocker = new Queue(COLAS.stocker, { connection: conexion, prefix: "isu", defaultJobOptions: OPCIONES_TRABAJO });
 
+const invalidador = crearInvalidador({ redis: conexion, webUrl: env.WEB_INTERNAL_URL, token: env.REVALIDAR_TOKEN });
+const colaFotos = new Queue(COLAS.fotos, { connection: conexion, prefix: "isu", defaultJobOptions: { ...OPCIONES_TRABAJO, attempts: 3, removeOnComplete: true, removeOnFail: true } });
+// Sin FOTOS_DIR ni R2 no hay dónde dejar la guía de talles ni los colores: se avisa y esos trabajos fallan sin reintentos.
+const almacenFotos = (() => { try { return almacenDeFotos(process.env); } catch { console.warn("Sin FOTOS_DIR ni R2: no se dibujan la guía de talles ni los colores."); return null; } })();
+
 let deps: Dependencias | undefined;
 if (env.STOCKER_API_URL && env.STOCKER_TOKEN) {
   deps = {
     pool,
     redis: conexion,
     stocker: crearClienteStocker({ url: env.STOCKER_API_URL, token: env.STOCKER_TOKEN }),
-    invalidar: crearInvalidador({ redis: conexion, webUrl: env.WEB_INTERNAL_URL, token: env.REVALIDAR_TOKEN }),
+    invalidar: invalidador,
     cola: colaStocker,
   };
 } else {
@@ -136,6 +142,10 @@ const carritos = crearCarritos({
 });
 
 const procesar = crearProcesar(deps, {
+  fotosAuto: {
+    pool, fotos: almacenFotos, invalidar: invalidador,
+    encolar: (slugs) => colaFotos.addBulk(slugs.slice(0, 1000).map((s) => ({ name: "auto", data: { slug: s }, opts: { delay: 5_000 } }))),
+  },
   correo: crearCorreo({ smtp: env.SMTP_URL, de: env.CORREO_DE, responder: env.CORREO_RESPONDER, pool, ventas: env.CORREO_VENTAS, adminUrl: env.ADMIN_URL }),
   api,
   envios,
@@ -159,7 +169,7 @@ const workers = Object.values(COLAS).map((cola) =>
       }
     },
     // El catálogo y el stock escriben las mismas filas: de a uno en la cola de Stocker.
-    { connection: conexion, concurrency: cola === COLAS.stocker ? 1 : env.CONCURRENCIA, prefix: "isu" },
+    { connection: conexion, concurrency: cola === COLAS.stocker || cola === COLAS.fotos ? 1 : env.CONCURRENCIA, prefix: "isu" },
   ).on("failed", (t, err) => console.error(`[${cola}] ${t?.name} falló (intento ${t?.attemptsMade}):`, err.message)),
 );
 console.warn(`worker escuchando: ${Object.values(COLAS).join(", ")}`);

@@ -83,7 +83,7 @@ export function crearCarritos(d: DepsCarritos) {
                                     OR (ds.alcance = 'categorias' AND EXISTS (SELECT 1 FROM tienda.producto_categorias pc JOIN tienda.categorias ca ON ca.id = pc.categoria_id
                                                                                WHERE pc.producto_id = p.id AND (ca.id = ANY(ds.categoria_ids) OR ca.padre_id = ANY(ds.categoria_ids)))))), 0)::int AS rebaja,
                   (SELECT f.clave FROM tienda.fotos f WHERE f.producto_id = p.id
-                    ORDER BY (f.tipo = 'color' AND f.color_id = v.color_id) DESC, (f.tipo = 'exhibicion') DESC, f.orden, f.id LIMIT 1) AS foto
+                    ORDER BY (f.tipo = 'color' AND f.color_id = v.color_id) DESC, (f.tipo = 'exhibicion' AND f.color_id IS NULL), (f.tipo = 'exhibicion') DESC, f.orden, f.id LIMIT 1) AS foto
              FROM tienda.variantes v
              JOIN tienda.productos p ON p.id = v.producto_id AND p.visible AND p.en_stocker
              LEFT JOIN tienda.producto_colores col ON col.id = v.color_id

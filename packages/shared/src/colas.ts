@@ -10,6 +10,7 @@ export const COLAS = {
   notificaciones: "notificaciones", // email y WhatsApp de seguimiento (etapa 4)
   envios: "envios",                 // etiquetas y tracking de correos (etapa 4)
   pagos: "pagos",                   // conciliar Mercado Pago y vencer transferencias (etapa 2)
+  fotos: "fotos",                   // dibujar la guía de talles y la tarjeta de colores de un producto
 } as const;
 export type NombreCola = (typeof COLAS)[keyof typeof COLAS];
 

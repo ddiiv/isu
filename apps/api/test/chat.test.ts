@@ -29,7 +29,7 @@ const redis = new Redis(REDIS, { maxRetriesPerRequest: 1 });
 let app: Awaited<ReturnType<typeof construirApp>>;
 let sim: Simulador;
 let servidor: http.Server;
-const colas: Colas = { async email() {}, async stocker() {}, async envios() {}, async cerrar() {} };
+const colas: Colas = { async email() {}, async stocker() {}, async envios() {}, async fotosAuto() {}, async cerrar() {} };
 
 // IA de mentira: devuelve lo que se le diga y anota qué recibió.
 const iaRecibio: Array<{ contexto: string; pregunta: string; previos: string[] }> = [];

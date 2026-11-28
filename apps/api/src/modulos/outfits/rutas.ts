@@ -78,7 +78,7 @@ export async function rutasOutfits(app: FastifyInstance, deps: { pool: pg.Pool; 
     const colores = new Map(cs.rows.map((c) => [c.id, c]));
     const fotoDe = (productoId: number, colorId: number | null): FotoPublica | null => {
       const f = fs.rows.find((x) => x.producto_id === productoId && x.color_id === colorId && colorId !== null)
-        ?? fs.rows.find((x) => x.producto_id === productoId && x.tipo === "exhibicion")
+        ?? fs.rows.find((x) => x.producto_id === productoId && x.tipo === "exhibicion" && x.color_id !== null)
         ?? fs.rows.find((x) => x.producto_id === productoId);
       return f ? { clave: f.clave, ancho: f.ancho, alto: f.alto, alt: f.alt } : null;
     };
