@@ -7,7 +7,16 @@ import { Boton } from "./ui";
 export function CatalogoWhatsapp({ aviso }: { aviso: { ok: (t: string) => void; error: (e: unknown) => void } }) {
   const { datos } = useDatos<{ configurado: boolean; ultima: { inicio: string | null; fin: string | null } | null }>("catalogo-whatsapp");
   const [pidiendo, setPidiendo] = useState(false);
-  if (!datos?.configurado) return null;
+  if (!datos) return null;
+  // Sin las variables no se esconde: si no, parece que el botón no existe.
+  if (!datos.configurado) {
+    return (
+      <span className="inline-flex flex-col items-end gap-1">
+        <Boton variante="borde" disabled>Actualizar catálogo de WhatsApp</Boton>
+        <span className="text-xs text-tinta-tenue">Falta cargar META_CATALOGO_TOKEN y META_CATALOGO_FEED_ID en el servicio de la API.</span>
+      </span>
+    );
+  }
   async function actualizar() {
     setPidiendo(true);
     try {

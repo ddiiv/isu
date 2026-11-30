@@ -65,7 +65,7 @@ hacer una vez (cuentas de Google, día del cambio de dominio).
 4. **Conjuntos**: uno por género y tipo ("Hombre · Pantalones"), con dos filtros: *Tipo de producto contiene* `Hombre > Pantalones` y *Etiqueta personalizada 0 es* `principal`.
 
 **Actualizar ya, sin esperar la hora** (los productos nuevos, por ejemplo): Backoffice → Productos → **«Actualizar catálogo de WhatsApp»**. Le pide a Meta que traiga el feed en ese momento (rol operador; una vez cada 10 minutos) y abajo muestra la última carga de Meta. Tarda unos minutos en verse en WhatsApp. Lo mismo a mano: Commerce Manager → la fuente de datos → *Pedir actualización ahora*.
-El botón aparece cuando la **API** tiene:
+El botón se ve siempre; hasta que la **API** tenga estas dos variables queda deshabilitado y lo avisa:
 - `META_CATALOGO_FEED_ID`: el id de la fuente de datos (Commerce Manager → Fuentes de datos → la fuente → *Configuración*).
 - `META_CATALOGO_TOKEN`: el token de un usuario del sistema (business.facebook.com → Configuración del negocio → Usuarios del sistema) con el permiso `catalog_management` y acceso al catálogo. No es el token de WhatsApp.
 
