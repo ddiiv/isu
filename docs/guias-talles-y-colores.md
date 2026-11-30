@@ -291,6 +291,80 @@ Riesgo a investigar primero (tarea 3.0, `investigador` con Sonnet low):
   - [ ] **Para seguir con la 3.2 hacía falta:**
     1. ~~La decisión 5 del dueño~~: resuelta, se usan solo las medidas de ML.
     2. Listar las medidas reales con el token de ML. La forma prevista es una ruta de solo lectura en Stocker, que forma parte de la 3.2.
+- [ ] Fase 2, 2026-11-30: llegó `docs/fase2/Guia_de_Talles_Consolidado_v3.xlsx`, con 54 modelos (51 de adultos y 3 de niños).
+  - Ya está generado el Excel para importar en isu: `docs/fase2/guias-para-importar.xlsx`. Tiene 53 guías y todas pasan las reglas del backoffice.
+  - Para asociarlas está `docs/fase2/asociar-en-consola.js`. Primero simula y después asocia cada guía a su producto. El cruce está en `asociar.json`.
+  - Decisiones del dueño:
+    - **Bota**: se adaptó a ML. En shorts, bermudas y la Biker pasa a "Ancho de muslo" (el cuaderno la llama "ancho pierna"). En los pantalones largos queda afuera, porque ML no tiene esa medida.
+    - **Terry**: se usa la tabla "Bota Ajustable". La "Variante 2" no se usa.
+    - Las guías con talles faltantes se cargan igual.
+    - El cruce de nombres quedó aprobado. Japón y Cruze se agregaron a la tienda.
+  - Medidas, con los nombres de ML:
+    - Ancho de hombros
+    - Ancho de pecho
+    - Largo de la prenda
+    - Largo de manga
+    - Ancho de cintura
+    - Ancho de cadera
+    - Ancho de muslo
+  - Pendiente de medir, porque la tienda vende talles que la guía no tiene:
+    - Luxi: S, M
+    - Legacy: 2XL
+    - Rum: M, L, 3XL
+    - Akil: 4XL
+    - Roma: S
+    - Classic: S
+    - Wolf: 3XL
+    - Fluor: 4XL, 5XL
+    - Moron: L, XL
+    - Loix: XL, 2XL
+    - Cloe: 2XL
+    - Oxford: M, XL
+    - Biker: M, L
+    - Kyro: XL
+    - Guerra: S, M
+    - Abyys: S a XL
+    - Japón: S
+    - Mary: S
+    - Berlin: XS (y la guía trae 2XL, que no se vende)
+    - Stussy: XL
+    - Visa: 2XL
+    - Picnic: L
+    - Bretel: M
+    - Cruze: M
+    - Loan: 5XL
+  - 2026-11-30: el dueño importó y asoció las guías. Se verificó en la API pública:
+    - 50 de 53 quedaron asociadas tal cual;
+    - Luxi y Quality también quedaron asociadas, pero se editaron a mano: Luxi tiene ahora S y M, y Quality se renombró a "Quality Pantalón";
+    - Scout se asoció después y ya tiene "Scout Bermuda" con su imagen. Las 53 están completas;
+    - el dueño dice que también corrió la pasada de fotos a ML. No se verificó desde acá: no hay acceso a ML;
+    - en producción hay 64 productos con guía, los 64 con su imagen de guía, y los 81 tienen la tarjeta de colores.
+  - Quedan sin productos las guías viejas que se reemplazan:
+    - Recto Clasico Hombre
+    - Calzas Mod 20
+    - Mod 18
+    - Mod 19
+    - Bermuda Cargo
+    - Relojero Chupin
+    - Remera Rayada Hombre
+    - Buzo Oversize
+- [ ] 3.4 y guías de ML, 2026-11-30:
+  - Regla del dueño: se publican los talles que ya tienen fila en la guía y los demás esperan. Cuando se midan, se modifica la guía de isu y la de ML se pone al día. Así funcionaba ya: `TALLE_FUERA_DE_GUIA` frena solo esa variante.
+  - La respuesta real de `technical_specs` para PANTS, pedida por GET, trae solo la parte de la guía (marca, género, edad) y ninguna medida de fila.
+    - Según la doc ("Consulta ficha técnica de la guía de talles"), la ficha va por **POST con GENDER y BRAND** en el cuerpo.
+    - Stocker ahora la pide así, con el género y la marca de la publicación modelo.
+    - También reconoce las medidas por el tag `CLOTHING_MEASURE` y el talle filtrable como `…FILTRABLE_SIZE(S)`.
+  - **Ampliar en vez de duplicar:** si la guía de isu suma talles y los que ya estaban no cambian, se agregan filas a la guía de ML que ya existe (`POST /catalog/charts/{id}/rows`, confirmado en la doc). Las publicaciones que ya la usan no se tocan.
+  - El talle de la fila se escribe "2XL", como las publicaciones y Stocker. ML exige que el SIZE del ítem sea idéntico al de su fila, y así ninguna publicación activa tiene que cambiar de talle.
+  - **Pasada 3.4:** en Stocker, en la tarjeta "Guía de talles en Mercado Libre":
+    - crea o amplía la guía de cada producto;
+    - a cada publicación le pone `SIZE_GRID_ID` y `SIZE_GRID_ROW_ID`;
+    - primero simula.
+    - Rutas: `POST /api/mercadolibre/publicar/guias {simular}` y `GET …/guias/estado`.
+  - Tests: `test-ml-guias.cjs` pasa 51 y `test-ml-publicar.cjs` pasa 127/127.
+  - **Pendiente:**
+    - después del deploy, volver a abrir la ruta de medidas: ahora tiene que mostrar las medidas;
+    - correr "Ver qué cambiaría" de la tarjeta nueva y revisar los errores antes de aplicar.
 - [ ] Fase 4
   - [x] 2026-11-28: el dueño commiteó y pusheó **Isu v1.74**, **Stocker v4.07** (back) y **Stocker v3.49** (front). Verificado en GitHub, con las fuentes y la migración 0041 incluidas.
   - [x] 2026-11-30: está en producción y Railway dibuja bien. El texto sale con las fuentes correctas y el recorte del color sobre la foto real queda muy bien (se probó en Visa, que es rayada).
