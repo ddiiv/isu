@@ -2,27 +2,27 @@ import { describe, expect, it } from "vitest";
 import { conDescuento, desdePesos, formatearPesos, formatearPesosExactos, fotosMaximasDelProducto, puedeAgregarFoto, centavos, porcentajePack, Packs, PACKS_POR_DEFECTO, leerPacks, cantidadesPack, maxPorcentajePack, rutaPack, leerRutaPack, nombreParaResena, Opiniones, EnlaceLocal, normalizarEnlace, enlaceDeLocal, Local, EnvioMoto, ENVIO_MOTO_DE_FABRICA, ID_OPCION, cpEnRangos, provinciasDelCP, NOMBRES_PROVINCIAS } from "./index.js";
 
 describe("fotos", () => {
-  it("el tope del padre es 5 por color", () => {
-    expect(fotosMaximasDelProducto(0)).toBe(0);
-    expect(fotosMaximasDelProducto(3)).toBe(15);
+  it("el tope es 5 por color más 5 generales", () => {
+    expect(fotosMaximasDelProducto(0)).toBe(5);
+    expect(fotosMaximasDelProducto(3)).toBe(20);
     expect(() => fotosMaximasDelProducto(-1)).toThrow();
     expect(() => fotosMaximasDelProducto(1.5)).toThrow();
   });
 
   const colores = ["negro", "blanco"];
-  const base = { porColor: { negro: 0, blanco: 0 }, exhibicion: 0, cantidadDeColores: 2 };
+  const base = { porColor: { negro: 0, blanco: 0 }, generales: 0, cantidadDeColores: 2 };
 
-  it("hasta 5 de un color", () => {
+  it("hasta 5 de un color, de prenda sola o con modelo", () => {
     expect(puedeAgregarFoto({ ...base, porColor: { negro: 4, blanco: 0 } }, { tipo: "color", color: "negro" }, colores)).toBeNull();
     expect(puedeAgregarFoto({ ...base, porColor: { negro: 5, blanco: 0 } }, { tipo: "color", color: "negro" }, colores)).toBe("color_lleno");
+    expect(puedeAgregarFoto({ ...base, porColor: { negro: 5, blanco: 0 } }, { tipo: "exhibicion", color: "negro" }, colores)).toBe("color_lleno");
   });
 
-  it("las de exhibición entran en el cupo del padre", () => {
-    const lleno = { porColor: { negro: 5, blanco: 2 }, exhibicion: 3, cantidadDeColores: 2 };
-    expect(puedeAgregarFoto(lleno, { tipo: "exhibicion", color: null }, colores)).toBe("producto_lleno");
-    expect(puedeAgregarFoto(lleno, { tipo: "color", color: "blanco" }, colores)).toBe("producto_lleno");
-    const casi = { porColor: { negro: 5, blanco: 2 }, exhibicion: 2, cantidadDeColores: 2 };
-    expect(puedeAgregarFoto(casi, { tipo: "exhibicion", color: "negro" }, colores)).toBeNull();
+  it("hasta 5 generales, aparte de las de los colores", () => {
+    const lleno = { porColor: { negro: 5, blanco: 5 }, generales: 4, cantidadDeColores: 2 };
+    expect(puedeAgregarFoto(lleno, { tipo: "exhibicion", color: null }, colores)).toBeNull();
+    expect(puedeAgregarFoto({ ...lleno, generales: 5 }, { tipo: "exhibicion", color: null }, colores)).toBe("generales_llenas");
+    expect(puedeAgregarFoto({ ...lleno, generales: 5, porColor: { negro: 5, blanco: 2 } }, { tipo: "color", color: "blanco" }, colores)).toBeNull();
   });
 
   it("no acepta colores que el producto no tiene", () => {

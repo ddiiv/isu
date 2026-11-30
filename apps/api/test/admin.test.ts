@@ -336,7 +336,7 @@ describe("fotos", () => {
   const jpg = () => sharp({ create: { width: 900, height: 1200, channels: 3, background: "#c33" } }).jpeg().toBuffer();
   const subir = async (id: number, q: string, cuerpo: Buffer, tipo = "image/jpeg") =>
     app.inject({ method: "POST", url: `/v1/admin/productos/${id}/fotos?${q}`, headers: { ...IP, "x-isu-admin": operador, "content-type": tipo }, payload: cuerpo });
-  it("sube, guarda los 3 tamaños en webp y respeta el tope de 5 por color", async () => {
+  it("sube, guarda los 3 tamaños en webp y respeta el tope de 5 generales", async () => {
     const id = ids["qa-adm-3"]!;
     const color = (await pool.query("SELECT id FROM tienda.producto_colores WHERE producto_id = $1", [id])).rows[0].id;
     const r = await subir(id, `tipo=color&color=${color}`, await jpg());
@@ -346,9 +346,9 @@ describe("fotos", () => {
     const [, carpeta, nombre] = r.json().clave.split("/");
     const archivos = await readdir(path.join(dirFotos, "p", carpeta));
     expect(archivos.filter((a) => a.startsWith(nombre)).sort()).toEqual([`${nombre}-1200.webp`, `${nombre}-400.webp`, `${nombre}-800.webp`]);
-    for (let i = 0; i < 4; i++) expect((await subir(id, `tipo=exhibicion`, await jpg())).statusCode).toBe(201);
-    // 1 color → tope 5 fotos en total.
-    const tope = await subir(id, `tipo=color&color=${color}`, await jpg());
+    // Las generales tienen su propio tope de 5, aparte de las del color.
+    for (let i = 0; i < 5; i++) expect((await subir(id, `tipo=exhibicion`, await jpg())).statusCode).toBe(201);
+    const tope = await subir(id, `tipo=exhibicion`, await jpg());
     expect(tope.statusCode).toBe(409);
     expect(tope.json().error).toBe("tope_fotos");
   });
@@ -404,7 +404,7 @@ describe("fotos", () => {
   it("ordenar y borrar", async () => {
     const fotos = (await req("GET", `/v1/admin/productos/${ids["qa-adm-3"]}`, operador)).json().fotos as Array<{ id: number }>;
     const orden = fotos.map((f) => f.id).reverse();
-    expect((await req("POST", `/v1/admin/productos/${ids["qa-adm-3"]}/fotos/orden`, operador, { ids: orden })).json().ordenadas).toBe(5);
+    expect((await req("POST", `/v1/admin/productos/${ids["qa-adm-3"]}/fotos/orden`, operador, { ids: orden })).json().ordenadas).toBe(6);
     expect((await req("DELETE", `/v1/admin/fotos/${orden[0]}`, operador)).statusCode).toBe(200);
     expect((await req("DELETE", `/v1/admin/fotos/${orden[0]}`, operador)).statusCode).toBe(404);
   });

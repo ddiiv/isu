@@ -276,6 +276,17 @@ Riesgo a investigar primero (tarea 3.0, `investigador` con Sonnet low):
     - **Pendiente:**
       - el commit del dueño: back "Stocker v4.08" y front "Stocker v3.50";
       - la parte de la 3.4 de reasignar la guía nativa (`SIZE_GRID_ID`), que espera la ruta de medidas.
+  - [x] 2026-11-30, nueva regla de topes del dueño: **hasta 5 fotos por color y hasta 5 generales**.
+    - En isu:
+      - "por color" cuenta todas las de ese color, de la prenda sola o con modelo;
+      - antes había un cupo común de 5 × colores;
+      - la tarjeta de colores y la guía no cuentan;
+      - los cambios: migración 0042 (trigger), `puedeAgregarFoto`, admin, importador del mayorista y tests.
+    - En ML, por publicación:
+      - hasta 5 fotos del color, más 5 generales;
+      - dentro de esas 5 generales van la tarjeta de colores y la guía, así que quedan 3 lugares para generales cargadas a mano;
+      - en total son 10, que es el tope de ML.
+    - En producción, antes del cambio, ningún producto pasaba la regla nueva.
   - [ ] Ojo para la 3.4: las publicaciones que ya existen tienen el SIZE "2XL" y las nuevas llevan "XXL". Hay que ver si ML deja cambiar el SIZE de una publicación activa; si no, la fila de la guía se crea con el talle que ya tiene la publicación.
   - [ ] **Para seguir con la 3.2 hacía falta:**
     1. ~~La decisión 5 del dueño~~: resuelta, se usan solo las medidas de ML.

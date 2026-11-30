@@ -96,7 +96,7 @@ describe("categorías", () => {
   });
 });
 
-describe("fotos: 5 por color, 5 × colores por producto", () => {
+describe("fotos: 5 por color y 5 generales", () => {
   let producto: number;
   let negro: number;
   let blanco: number;
@@ -124,14 +124,15 @@ describe("fotos: 5 por color, 5 × colores por producto", () => {
     await expect(foto("color", negro)).rejects.toThrow(/ya tiene 5 fotos/);
   });
 
-  it("las de exhibición cuentan para el tope del padre (2 colores → 10)", async () => {
-    await foto("color", blanco);
-    await foto("color", blanco);
-    await foto("exhibicion", null);
-    await foto("exhibicion", negro); // la modelo lleva el negro
-    await foto("exhibicion", null); // 5 + 2 + 3 = 10: la décima entra
-    await expect(foto("exhibicion", null)).rejects.toThrow(/ya tiene 10 fotos/);
-    await expect(foto("color", blanco)).rejects.toThrow(/ya tiene 10 fotos/);
+  it("la de exhibición con color cuenta para su color; las generales tienen su propio tope de 5", async () => {
+    await expect(foto("exhibicion", negro)).rejects.toThrow(/ya tiene 5 fotos/); // la modelo lleva el negro, que está lleno
+    for (let i = 0; i < 4; i++) await foto("color", blanco);
+    await foto("exhibicion", blanco); // la 5ª del blanco
+    await expect(foto("color", blanco)).rejects.toThrow(/ya tiene 5 fotos/);
+    for (let i = 0; i < 5; i++) await foto("exhibicion", null);
+    await expect(foto("exhibicion", null)).rejects.toThrow(/5 fotos generales/);
+    // Las automáticas (tarjeta de colores y guía) no cuentan.
+    await pool.query("INSERT INTO tienda.fotos (producto_id, tipo, color_id, clave, origen) VALUES ($1,'exhibicion',NULL,'t/auto.jpg','auto/guia')", [producto]);
   });
 
   it("no se puede usar el color de otro producto", async () => {

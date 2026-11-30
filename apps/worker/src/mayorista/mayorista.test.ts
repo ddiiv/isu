@@ -96,7 +96,7 @@ describe("importar del mayorista", () => {
     ]);
     expect(pedidas[0]).toBe("/fotos/cloe00000002.jpg");
     expect(plan.productos[0]!.avisos).toContain("el color «Fucsia» no está en Stocker");
-    // Abyys: un solo color → 5 fotos como mucho (la principal incluida).
+    // Abyys: 7 fotos sin color → 5 generales como mucho (la principal incluida).
     expect((await fotos(BASE + 2)).length).toBe(5);
     expect(r.fotosSubidas).toBe(9);
   });

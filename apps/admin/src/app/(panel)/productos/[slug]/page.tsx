@@ -20,7 +20,7 @@ interface Detalle {
     video: { clave: string; publicado: boolean } | null;
   };
   colores: Array<{ id: number; clave: string; nombre: string; hex: string | null; orden: number; activo: boolean; nombreFijo: boolean }>;
-  fotos: Array<{ id: number; tipo: "color" | "exhibicion"; colorId: number | null; orden: number; clave: string; ancho: number; alto: number; alt: string | null }>;
+  fotos: Array<{ id: number; tipo: "color" | "exhibicion"; colorId: number | null; orden: number; clave: string; ancho: number; alto: number; alt: string | null; origen: string | null }>;
   variantes: Array<{ sku: string; talle: string | null; precio: number; stock: number; activo: boolean; oculta: boolean; colorId: number | null }>;
   topeFotos: number;
 }
@@ -311,15 +311,16 @@ function Colores({ d, operador, recargar, aviso }: { d: Detalle; operador: boole
 }
 
 /*
- * Fotos: hasta 5 por color. De "color" (la prenda sola, estirada o en
- * percha) y de "exhibición" (con modelo). El total del producto no pasa de
- * 5 × cantidad de colores. La base lo controla igual.
+ * Fotos: hasta 5 por color, de "color" (la prenda sola, estirada o en
+ * percha) o de "exhibición" (con modelo), y hasta 5 generales. La tarjeta de
+ * colores y la guía de talles (automáticas) no cuentan. La base lo controla igual.
  */
 function Fotos({ d, operador, recargar, aviso }: { d: Detalle; operador: boolean; recargar: () => Promise<void>; aviso: Aviso }) {
   const [subiendo, setSubiendo] = useState<string | null>(null);
   const entrada = useRef<HTMLInputElement>(null);
   const destino = useRef<{ tipo: "color" | "exhibicion"; color: number | null }>({ tipo: "exhibicion", color: null });
-  const total = d.fotos.length;
+  const esAuto = (f: { origen: string | null }) => !!f.origen?.startsWith("auto/");
+  const total = d.fotos.filter((f) => !esAuto(f)).length;
 
   async function subir(archivos: FileList | null) {
     if (!archivos?.length) return;
@@ -371,10 +372,10 @@ function Fotos({ d, operador, recargar, aviso }: { d: Detalle; operador: boolean
   const enOrden = [...d.fotos].sort((a, b) => a.orden - b.orden || a.id - b.id);
   const activos = d.colores.filter((c) => c.activo);
   const grupos: Grupo[] = [
-    { titulo: "Generales (sin color)", tipo: "exhibicion", color: null, fotos: enOrden.filter((f) => f.colorId === null || !activos.some((c) => c.id === f.colorId)), lleno: false },
+    { titulo: "Generales (sin color)", tipo: "exhibicion", color: null, fotos: enOrden.filter((f) => f.colorId === null || !activos.some((c) => c.id === f.colorId)), lleno: enOrden.filter((f) => f.colorId === null && !esAuto(f)).length >= 5 },
     ...activos.map((c) => {
       const fotos = enOrden.filter((f) => f.colorId === c.id);
-      return { titulo: `Color ${c.nombre}`, tipo: "color" as const, color: c.id, fotos, lleno: fotos.filter((f) => f.tipo === "color").length >= 5 };
+      return { titulo: `Color ${c.nombre}`, tipo: "color" as const, color: c.id, fotos, lleno: fotos.length >= 5 };
     }),
   ];
   const [arrastrada, setArrastrada] = useState<number | null>(null);
@@ -396,7 +397,7 @@ function Fotos({ d, operador, recargar, aviso }: { d: Detalle; operador: boolean
             onDragOver={(e) => { if (arrastrada !== null) { e.preventDefault(); setSobre(g.titulo); } }} onDrop={(e) => alSoltar(e, g, null)}>
             <div className="mb-2 flex items-center justify-between">
               <h3 className="text-sm font-bold">{g.titulo} <span className="font-normal text-tinta-tenue">({g.fotos.length})</span></h3>
-              {operador && <Boton variante="borde" className="py-1.5" disabled={!!subiendo || total >= d.topeFotos || g.lleno} onClick={() => elegir(g.tipo, g.color)}>+ Subir</Boton>}
+              {operador && <Boton variante="borde" className="py-1.5" disabled={!!subiendo || g.lleno} onClick={() => elegir(g.tipo, g.color)}>+ Subir</Boton>}
             </div>
             {g.fotos.length ? (
               <ul className="grid grid-cols-3 gap-2 sm:grid-cols-5">

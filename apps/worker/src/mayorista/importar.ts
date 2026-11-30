@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type pg from "pg";
 import { z } from "zod";
-import { aSlug, FOTOS_POR_COLOR, proponerCategorias } from "@isu/shared";
+import { aSlug, FOTOS_GENERALES, FOTOS_POR_COLOR, proponerCategorias } from "@isu/shared";
 import type { Almacen } from "../fotos/almacen.js";
 import { esTraba, guardarFoto } from "../fotos/importar.js";
 import { FotoInvalida, MAX_BYTES, procesarFoto } from "../fotos/procesar.js";
@@ -24,8 +24,8 @@ import { AJUSTES, CATEGORIAS, type Ajuste } from "./decisiones.js";
  *     grilla); si tiene color, lleva ese color y la ficha abre en él
  *   · las de un color → fotos de ese color (hasta 5, como pide la tienda)
  *   · las que no tienen color → exhibición general (se ven con todos)
- *   · el tope del producto (5 × colores) lo pone la base; lo que no entra
- *     se informa
+ *   · hasta 5 generales (regla del dueño); la base lo controla igual y lo
+ *     que no entra se informa
  *
  * Es repetible: cada foto recuerda su origen ("mayorista:<id>") y la que ya
  * está no se vuelve a subir. Un producto con fotos cargadas a mano no se
@@ -192,8 +192,6 @@ function planDe(m: ProductoMayorista, prod: Tienda["productos"][number], t: Tien
   const conFotosPropias = !reemplazar && aMano > 0;
   if (reemplazar && aMano && m.fotos.length) avisos.push(`tiene ${aMano} fotos cargadas a mano en la tienda: --reemplazar las borra`);
   const yaImportadas = new Set(reemplazar ? [] : actuales.map((f) => f.origen));
-  const activos = (t.colores.get(prod.id) ?? []).filter((c) => c.activo).length;
-  const tope = activos * 5;
   const fotos: FotoPlan[] = [];
   const ordenOrigenes: string[] = [];
   let yaEstaban = 0;
@@ -203,12 +201,17 @@ function planDe(m: ProductoMayorista, prod: Tienda["productos"][number], t: Tien
     // La principal primero; el resto en el orden del mayorista.
     const orden = [...m.fotos].sort((a, b) => Number(b.ruta === m.foto) - Number(a.ruta === m.foto));
     const porColor = new Map<number, number>();
-    let total = actuales.length - (reemplazar ? actuales.length : 0);
+    let generales = 0;
     for (const f of orden) {
       if (!RUTA_FOTO.test(f.ruta)) { avisos.push(`foto con una ruta rara, salteada: ${f.ruta.slice(0, 60)}`); continue; }
       const origen = `mayorista:${idDeRuta(f.ruta)}`;
       ordenOrigenes.push(origen);
-      if (yaImportadas.has(origen)) { yaEstaban++; continue; }
+      if (yaImportadas.has(origen)) {
+        // Ya está en la tienda: ocupa su lugar en el tope, para no volver a planear las que no entraron.
+        const ya = f.color ? colorDe.get(f.color) ?? null : null;
+        if (ya !== null) porColor.set(ya, (porColor.get(ya) ?? 0) + 1); else generales++;
+        yaEstaban++; continue;
+      }
       const principal = f.ruta === m.foto;
       let colorId: number | null = null;
       if (f.color) {
@@ -217,13 +220,15 @@ function planDe(m: ProductoMayorista, prod: Tienda["productos"][number], t: Tien
         if (colorId === null && !principal) { avisos.push(`foto de «${f.color}», un color que no está en Stocker: salteada`); continue; }
       }
       const tipo = principal || colorId === null ? "exhibicion" : "color";
-      if (tipo === "color") {
-        const n = porColor.get(colorId!) ?? 0;
+      if (colorId !== null) {
+        const n = porColor.get(colorId) ?? 0;
         if (n >= FOTOS_POR_COLOR) { avisos.push(`«${f.color}» ya tiene ${FOTOS_POR_COLOR} fotos: una salteada`); continue; }
-        porColor.set(colorId!, n + 1);
+        porColor.set(colorId, n + 1);
       }
-      if (total >= tope) { avisos.push(`tope de ${tope} fotos (5 × ${activos} colores): ${orden.length - orden.indexOf(f)} sin lugar`); break; }
-      total++;
+      if (colorId === null) {
+        if (generales >= FOTOS_GENERALES) { avisos.push(`ya hay ${FOTOS_GENERALES} fotos generales: una salteada`); continue; }
+        generales++;
+      }
       fotos.push({ origen, ruta: f.ruta, tipo, colorId, color: f.color ?? null, principal });
     }
     if (!m.fotos.length) avisos.push("sin fotos en el mayorista: queda oculto");

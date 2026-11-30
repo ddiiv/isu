@@ -17,8 +17,8 @@ import { FotoInvalida, MAX_BYTES, procesarFoto, type FotoProcesada } from "./pro
  * militar" son el mismo). Los archivos entran en orden alfabético.
  *
  * Cada foto entra por separado (ver guardarFoto): si la subida falla, la
- * fila no queda; si la fila no entra por el tope (5 por color y 5 × colores
- * por producto), los archivos subidos se borran.
+ * fila no queda; si la fila no entra por el tope (5 por color y 5
+ * generales), los archivos subidos se borran.
  */
 const EXTENSIONES = new Set([".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".avif"]);
 

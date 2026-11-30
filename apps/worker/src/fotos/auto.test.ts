@@ -80,7 +80,7 @@ describe("fotos automáticas: guía de talles y colores", () => {
 
   it("no cuenta para el tope de fotos y no toca las demás; el cuadradito sale de la solo-frente del color", async () => {
     const negro = (await pool.query("SELECT id FROM tienda.producto_colores WHERE producto_id = $1 AND clave = 'negro'", [producto])).rows[0].id;
-    // Las 10 fotos que admite el producto (5 × 2 colores), una de ellas la solo-frente.
+    // Los dos colores llenos (5 cada uno), una de ellas la solo-frente.
     for (let i = 0; i < 5; i++) await pool.query("INSERT INTO tienda.fotos (producto_id, tipo, color_id, orden, clave, ancho, alto, alt, origen) VALUES ($1,'color',$2,$3,$4,1000,1250,'x',$5)", [producto, negro, i, `p/aaaaaaaaaaaa/${String(i).repeat(16)}`, i === 0 ? "ia/Negro/Solo-frente" : null]);
     const rojo = (await pool.query("SELECT id FROM tienda.producto_colores WHERE producto_id = $1 AND clave = 'rojo'", [producto])).rows[0].id;
     for (let i = 0; i < 5; i++) await pool.query("INSERT INTO tienda.fotos (producto_id, tipo, color_id, orden, clave, ancho, alto) VALUES ($1,'color',$2,$3,$4,1000,1250)", [producto, rojo, i, `p/bbbbbbbbbbbb/${String(i).repeat(16)}`]);

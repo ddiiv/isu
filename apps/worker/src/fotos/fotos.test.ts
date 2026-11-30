@@ -92,14 +92,14 @@ describe("importar una carpeta", () => {
     expect((await readdir(path.join(dirFotos, "p", carpeta))).sort()).toEqual([`${id}-1200.webp`, `${id}-400.webp`, `${id}-800.webp`]);
   });
 
-  it("los topes los pone la base: la 6ª del color no entra, y el producto llega a 10 como mucho", async () => {
+  it("los topes los pone la base: la 6ª del color no entra, ni la 6ª general", async () => {
     await poner("QA-FOTO/negro", 7);
     await poner("QA-FOTO/exhibicion", 6);
     const r = await importarCarpeta(pool, almacenEnDisco(dirFotos, PATRON_FOTOS), dirOrigen);
     expect(r.subidas).toBe(10);
     expect(r.omitidas.map((o) => o.motivo)).toEqual([
       "Este color ya tiene 5 fotos", "Este color ya tiene 5 fotos",
-      "El producto ya tiene 10 fotos (5 por cada uno de sus 2 colores)",
+      "El producto ya tiene 5 fotos generales",
     ]);
   });
 

@@ -277,7 +277,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
   async function detalleProducto(p: any) {
     const [colores, fotos, variantes, cats] = await Promise.all([
       pool.query("SELECT id, clave, nombre, hex, orden, activo, nombre_fijo AS \"nombreFijo\" FROM tienda.producto_colores WHERE producto_id = $1 ORDER BY orden, id", [p.id]),
-      pool.query("SELECT id, tipo, color_id AS \"colorId\", orden, clave, ancho, alto, alt FROM tienda.fotos WHERE producto_id = $1 ORDER BY tipo, color_id NULLS FIRST, orden, id", [p.id]),
+      pool.query("SELECT id, tipo, color_id AS \"colorId\", orden, clave, ancho, alto, alt, origen FROM tienda.fotos WHERE producto_id = $1 ORDER BY tipo, color_id NULLS FIRST, orden, id", [p.id]),
       pool.query("SELECT sku, talle, precio, stock, activo, oculta, color_id AS \"colorId\" FROM tienda.variantes WHERE producto_id = $1 ORDER BY orden, id", [p.id]),
       pool.query<{ categoria_id: number }>("SELECT categoria_id FROM tienda.producto_categorias WHERE producto_id = $1", [p.id]),
     ]);
@@ -295,8 +295,8 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
         video: p.video_clave ? { clave: p.video_clave as string, publicado: p.video_publicado as boolean } : null,
       },
       colores: colores.rows, fotos: fotos.rows, variantes: variantes.rows,
-      // El tope del padre sale solo: 5 por cada color.
-      topeFotos: nColores * 5,
+      // 5 por cada color + 5 generales (las automáticas no cuentan).
+      topeFotos: nColores * 5 + 5,
     };
   }
 
@@ -538,7 +538,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
         orden = (await cli.query<{ n: number }>(
           "SELECT COALESCE(max(orden) + 1, 0)::int AS n FROM tienda.fotos WHERE producto_id = $1 AND tipo = $2 AND color_id IS NOT DISTINCT FROM $3", [f.productoId, tipo, color])).rows[0]!.n;
       }
-      // El trigger de la base aplica los topes (5 por color, 5 × colores por producto).
+      // El trigger de la base aplica los topes (5 por color y 5 generales).
       id = (await cli.query<{ id: number }>(
         "INSERT INTO tienda.fotos (producto_id, tipo, color_id, orden, clave, ancho, alto, alt, origen) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id",
         [f.productoId, tipo, color, orden, clave, proc.ancho, proc.alto, (alt || p.rows[0].nombre).slice(0, 160), f.origen ?? null])).rows[0]!.id;

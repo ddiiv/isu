@@ -11,37 +11,38 @@
  *               color lleva puesto la modelo (así, al elegir ese color, se
  *               muestra primero) o ser general.
  *
- * El tope del producto padre no se carga a mano: son 5 por cada color que
- * tiene. Las de exhibición entran en ese mismo cupo. Un producto de 3 colores
- * puede tener hasta 15 fotos en total, repartidas como convenga, pero nunca
- * más de 5 de un mismo color.
+ * Topes (regla del dueño, 2026-11-30): hasta 5 fotos por color, contando
+ * todas las de ese color (prenda sola o con modelo), y hasta 5 generales (de
+ * exhibición sin color). Un producto de 3 colores llega a 15 + 5 = 20.
+ * La tarjeta de colores y la guía de talles que dibuja la tienda no cuentan.
  *
  * La base de datos aplica las mismas reglas con un trigger (ver migración
- * 0002): esta función es para avisar antes, no la única barrera.
+ * 0042): esta función es para avisar antes, no la única barrera.
  */
 
 export const FOTOS_POR_COLOR = 5;
+export const FOTOS_GENERALES = 5;
 
 export const TIPOS_DE_FOTO = ["color", "exhibicion"] as const;
 export type TipoDeFoto = (typeof TIPOS_DE_FOTO)[number];
 
-/** Tope de fotos del producto padre: 5 × cantidad de colores. */
+/** Tope de fotos del producto: 5 × cantidad de colores + 5 generales. */
 export function fotosMaximasDelProducto(cantidadDeColores: number): number {
   if (!Number.isInteger(cantidadDeColores) || cantidadDeColores < 0) {
     throw new RangeError("La cantidad de colores tiene que ser un entero ≥ 0");
   }
-  return cantidadDeColores * FOTOS_POR_COLOR;
+  return cantidadDeColores * FOTOS_POR_COLOR + FOTOS_GENERALES;
 }
 
 export interface EstadoDeFotos {
-  /** fotos cargadas por color (clave del color → cantidad), sólo las de tipo COLOR */
+  /** fotos cargadas por color (clave del color → cantidad), de prenda sola o con modelo */
   porColor: Record<string, number>;
-  /** fotos de exhibición cargadas (con o sin color asignado) */
-  exhibicion: number;
+  /** fotos generales (exhibición sin color), sin contar las automáticas */
+  generales: number;
   cantidadDeColores: number;
 }
 
-export type MotivoRechazo = "color_lleno" | "producto_lleno" | "sin_colores" | "color_inexistente";
+export type MotivoRechazo = "color_lleno" | "generales_llenas" | "sin_colores" | "color_inexistente";
 
 /**
  * ¿Se puede agregar una foto más? Devuelve null si sí, o el motivo si no.
@@ -54,13 +55,9 @@ export function puedeAgregarFoto(
 ): MotivoRechazo | null {
   if (estado.cantidadDeColores === 0) return "sin_colores";
   if (nueva.color !== null && !colores.includes(nueva.color)) return "color_inexistente";
-  if (nueva.tipo === "color") {
-    if (nueva.color === null) return "color_inexistente";
-    if ((estado.porColor[nueva.color] ?? 0) >= FOTOS_POR_COLOR) return "color_lleno";
-  }
-  const total = Object.values(estado.porColor).reduce((a, b) => a + b, 0) + estado.exhibicion;
-  if (total >= fotosMaximasDelProducto(estado.cantidadDeColores)) return "producto_lleno";
-  return null;
+  if (nueva.tipo === "color" && nueva.color === null) return "color_inexistente";
+  if (nueva.color !== null) return (estado.porColor[nueva.color] ?? 0) >= FOTOS_POR_COLOR ? "color_lleno" : null;
+  return estado.generales >= FOTOS_GENERALES ? "generales_llenas" : null;
 }
 
 /*
