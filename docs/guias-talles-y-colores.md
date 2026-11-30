@@ -266,8 +266,25 @@ Riesgo a investigar primero (tarea 3.0, `investigador` con Sonnet low):
       2. Ajustar los nombres de medidas de la plantilla si hace falta.
       3. Recién después, publicar un producto de prueba.
   - [x] El script viejo `test-ml-publicar.cjs` se actualizó a la regla nueva y pasa 119/119. La pantalla de publicar muestra el dominio del modelo y la guía de cada producto. El build del front anda con Node 22. **Commit pendiente del dueño en dos repos:** back "Stocker v4.07" y front.
+  - [x] 2026-11-30, 3.4 (fotos): en isu se corrió la pasada de fotos automáticas y anduvo. En Stocker, en la pantalla "Publicar en Mercado Libre", la tarjeta "Fotos de la tienda en Mercado Libre" pone en **todas** las publicaciones de la cuenta las fotos que hoy tiene la tienda para su SKU, respetando el tope de la categoría. Primero hay que tocar "Ver qué cambiaría" y después "Actualizar N publicaciones".
+    - En la tabla `mercadolibre_fotos` se guarda el hash de lo que se mandó. Las siguientes pasadas tocan solo las publicaciones que cambiaron en la tienda.
+    - No se tocan dos casos:
+      - las publicaciones del formato viejo, con variaciones;
+      - las que no tienen fotos en la tienda.
+    - Rutas: `POST /api/mercadolibre/publicar/fotos {simular}` y `GET …/fotos/estado`. El trabajo corre en segundo plano.
+    - Test: `test-ml-publicar.cjs` pasa 125/125.
+    - **Pendiente:**
+      - el commit del dueño: back "Stocker v4.08" y front "Stocker v3.50";
+      - la parte de la 3.4 de reasignar la guía nativa (`SIZE_GRID_ID`), que espera la ruta de medidas.
   - [ ] Ojo para la 3.4: las publicaciones que ya existen tienen el SIZE "2XL" y las nuevas llevan "XXL". Hay que ver si ML deja cambiar el SIZE de una publicación activa; si no, la fila de la guía se crea con el talle que ya tiene la publicación.
   - [ ] **Para seguir con la 3.2 hacía falta:**
     1. ~~La decisión 5 del dueño~~: resuelta, se usan solo las medidas de ML.
     2. Listar las medidas reales con el token de ML. La forma prevista es una ruta de solo lectura en Stocker, que forma parte de la 3.2.
 - [ ] Fase 4
+  - [x] 2026-11-28: el dueño commiteó y pusheó **Isu v1.74**, **Stocker v4.07** (back) y **Stocker v3.49** (front). Verificado en GitHub, con las fuentes y la migración 0041 incluidas.
+  - [x] 2026-11-30: está en producción y Railway dibuja bien. El texto sale con las fuentes correctas y el recorte del color sobre la foto real queda muy bien (se probó en Visa, que es rayada).
+    - Por ahora solo 11 productos tienen la tarjeta de colores y 8 la guía: son los que se tocaron después del deploy. **Falta correr la pasada para todos.**
+  - [ ] Después del deploy:
+    - en isu, correr `POST /v1/admin/fotos-auto/regenerar` y revisar una imagen en Railway;
+    - en Stocker, abrir la ruta de medidas con `crudo=1`;
+    - publicar un producto de prueba en ML.
