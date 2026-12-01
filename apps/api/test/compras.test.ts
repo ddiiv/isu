@@ -590,6 +590,21 @@ describe("comprobante de transferencia", () => {
     const archivos = await readdir(dirComp, { recursive: true });
     expect(archivos.some((a) => String(a).endsWith(".webp"))).toBe(true);
   });
+  it("un comprobante subido no traba el stock para siempre: aguanta 72 h de revisión y después vence", async () => {
+    await cargarCatalogo();
+    const r = (await post("/v1/pedidos", pedido("compvence"))).json();
+    await app.inject({ method: "POST", url: `/v1/pedidos/${r.numero}/comprobante`, headers: { "content-type": "image/jpeg", "x-isu-acceso": r.acceso }, payload: await fotoPrueba() });
+    // Recién vencido: dentro de las 72 h de gracia, no se toca (sigue reservado para revisión manual).
+    await pool.query("UPDATE tienda.pedidos SET vence_en = now() - interval '1 hour' WHERE numero = $1", [r.numero]);
+    await post("/v1/interno/vencer", {}, { "x-isu-interno": INTERNO });
+    expect((await pool.query("SELECT estado FROM tienda.pedidos WHERE numero = $1", [r.numero])).rows[0].estado).toBe("transferencia_informada");
+    expect(stocker.pedidos.get(r.numero)?.estado).not.toBe("cancelado");
+    // Pasadas las 72 h sin confirmar: se libera la mercadería.
+    await pool.query("UPDATE tienda.pedidos SET vence_en = now() - interval '73 hours' WHERE numero = $1", [r.numero]);
+    await post("/v1/interno/vencer", {}, { "x-isu-interno": INTERNO });
+    expect((await pool.query("SELECT estado FROM tienda.pedidos WHERE numero = $1", [r.numero])).rows[0].estado).toBe("vencido");
+    expect(stocker.pedidos.get(r.numero)?.estado).toBe("cancelado");
+  });
   it("un «jpg» que es HTML → 400; sin acceso → 404; otro content-type → 415", async () => {
     await cargarCatalogo();
     const r = (await post("/v1/pedidos", pedido("comp2"))).json();

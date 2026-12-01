@@ -8,7 +8,7 @@ import { Ruleta } from "./Ruleta";
 interface Cuenta { cliente: ClientePublico; pedidos: Array<{ numero: string; estado: string; total: number; creadoEn: string; articulos: number }> }
 const ESTADOS: Record<string, string> = {
   esperando_pago: "Falta el pago", esperando_transferencia: "Esperando transferencia", transferencia_informada: "Verificando pago",
-  a_pagar_en_local: "Pagás al retirar", pagado: "Pagado", pagado_tarde: "Pagado (a revisar)", vencido: "Vencido", cancelado: "Cancelado",
+  a_pagar_en_local: "Pagás al retirar", pagado: "Pagado", pagado_tarde: "Pagado (a revisar)", contracargo: "Pago en revisión", vencido: "Vencido", cancelado: "Cancelado",
   sin_stock: "Sin stock", sin_confirmar: "Sin confirmar", enviado: "En camino", entregado: "Entregado", listo_para_retirar: "Listo para retirar", retirado: "Retirado",
 };
 const campo = "w-full rounded-xl border border-linea bg-white px-4 py-3 text-base outline-none focus:border-tinta";

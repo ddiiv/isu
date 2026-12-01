@@ -1,7 +1,7 @@
 import type pg from "pg";
 import type { FastifyBaseLogger } from "fastify";
 import { ErrorStocker, type ClienteStocker } from "@isu/stocker";
-import { CLAVE_CURSOR_NOVEDADES, HORAS_MAXIMAS_PAGO, NOMBRE_TRANSPORTE } from "@isu/shared";
+import { CLAVE_CURSOR_NOVEDADES, emailCanonico, HORAS_MAXIMAS_PAGO, NOMBRE_TRANSPORTE } from "@isu/shared";
 import { CP, MedicionPedido, OrigenPedido, enlaceDeLocal, ESTADOS_PENDIENTES, formatearPesos, type Local, type MedioPago, type OpcionEnvio, type PedidoNuevo, type PedidoPublico } from "@isu/shared";
 import { firmaOpinar, type Paquete, type Transportes } from "@isu/envios";
 import type { CotizadorEnvios } from "../envios/cotizador.js";
@@ -235,8 +235,14 @@ export function crearServicioPedidos(deps: DepsPedidos) {
         const motivo = !cu ? "Ese cupón ya no existe." : motivoNoVigente({ ...c.aplicado.cupon, activo: cu.activo, desde: cu.desde, hasta: cu.hasta, usos: cu.usos, usosMax: cu.usos_max });
         if (motivo) throw new ErrorHttp(409, "cupon", motivo, { cupon: c.aplicado.cupon.codigo });
         if (cu!.usos_por_cliente !== null) {
+          // Por persona: mismo email canónico que en cotizar (los alias del mismo buzón no esquivan el tope).
           const n = (await cli.query<{ n: number }>(
-            "SELECT count(*)::int AS n FROM tienda.cupon_usos WHERE cupon_id = $1 AND lower(email) = lower($2) AND vigente", [c.aplicado.cupon.id, contacto.email])).rows[0]!.n;
+            `SELECT count(*)::int AS n FROM tienda.cupon_usos WHERE cupon_id = $1 AND vigente AND (
+               CASE WHEN split_part(lower(email), '@', 2) IN ('gmail.com','googlemail.com')
+                    THEN replace(split_part(split_part(lower(email), '@', 1), '+', 1), '.', '')
+                    ELSE split_part(split_part(lower(email), '@', 1), '+', 1) END
+               || '@' || split_part(lower(email), '@', 2)) = $2`,
+            [c.aplicado.cupon.id, emailCanonico(contacto.email)])).rows[0]!.n;
           if (n >= cu!.usos_por_cliente) throw new ErrorHttp(409, "cupon", "Ya usaste este cupón.", { cupon: c.aplicado.cupon.codigo });
         }
       }
@@ -495,14 +501,35 @@ export function crearServicioPedidos(deps: DepsPedidos) {
     if (!p || !["mercadopago", "pagofacil"].includes(p.medio_pago)) return { aplicado: false, motivo: "pedido_ajeno" };
     if (pago.currency_id !== "ARS") return { aplicado: false, motivo: "moneda" };
     const monto = Math.round(pago.transaction_amount * 100);
+    // Un pago aprobado que Mercado Pago da vuelta después (devolución, contracargo, mediación o cancelación).
+    const REVERTIDOS = ["refunded", "charged_back", "cancelled", "in_mediation"];
     if (pago.status !== "approved") {
+      const revertido = REVERTIDOS.includes(pago.status);
+      const estadoPago = pago.status === "rejected" ? "rechazado" : revertido ? "revertido" : "pendiente";
       await pool.query(
         `INSERT INTO tienda.pagos (pedido_id, proveedor, externo, estado, monto, detalle, registrado_por)
          VALUES ($1,'mercadopago',$2,$3,$4,$5,$6)
          ON CONFLICT (proveedor, externo) DO UPDATE SET estado = EXCLUDED.estado, detalle = EXCLUDED.detalle, actualizado_en = now()
-           WHERE tienda.pagos.estado <> 'aprobado'`,
-        [p.id, pago.id, pago.status === "rejected" ? "rechazado" : "pendiente", monto, JSON.stringify(pago), quien],
+           WHERE tienda.pagos.estado <> 'aprobado' OR EXCLUDED.estado = 'revertido'`,
+        [p.id, pago.id, estadoPago, monto, JSON.stringify(pago), quien],
       );
+      /*
+       * Si el pedido ya estaba cobrado, esto es un contracargo/devolución: NO se despacha. Se frena en Stocker, el
+       * pedido pasa a `contracargo` (sale de los cobrados, así la novedad de Stocker deja de verlo como vendido y el
+       * panel lo cuenta para revisar) y queda un evento. No se devuelve plata ni se cancela solo: lo resuelve una persona.
+       */
+      if (revertido) {
+        const r = await pool.query<FilaPedido>(
+          "UPDATE tienda.pedidos SET estado='contracargo', actualizado_en=now() WHERE id=$1 AND estado IN ('pagado','pagado_tarde','listo_para_retirar') RETURNING *",
+          [p.id]);
+        if (r.rows[0]) {
+          const c = await (await stockerOError()).cancelarPedido(numero, `Mercado Pago: ${pago.status} de un pago ya acreditado`).catch(() => null);
+          await evento(pool, p.id, "contracargo", quien,
+            `Mercado Pago informó "${pago.status}" de un pago ya acreditado${c?.yaSalio ? ": el depósito ya lo había despachado (entra por devolución)" : ": se frenó el despacho"}. Revisar y resolver.`);
+          deps.log.warn({ pedido: numero, status: pago.status }, "contracargo o devolución de Mercado Pago sobre un pedido cobrado");
+          return { aplicado: false, motivo: "contracargo" };
+        }
+      }
       return { aplicado: false, motivo: pago.status };
     }
     const r = await pagar(numero, { proveedor: "mercadopago", externo: pago.id, monto, detalle: pago, quien });
@@ -547,11 +574,16 @@ export function crearServicioPedidos(deps: DepsPedidos) {
    * Vencimientos (lo corre el worker cada minuto). Antes de vencer uno de
    * Mercado Pago se le pregunta a MP: el aviso de pago pudo no haber llegado.
    */
+  // Gracia extra para un pedido con el comprobante subido (transferencia_informada): se verifica a mano, así que no se
+  // cancela apenas vence. Pasado este margen sin confirmar, se libera igual (un comprobante falso no retiene stock para
+  // siempre; si la plata llegó de verdad, el pago entra como pagado_tarde y una persona lo resuelve).
+  const GRACIA_INFORMADA_HORAS = 72;
   async function vencer(limite = 50) {
     const { rows } = await pool.query<FilaPedido>(
-      `SELECT * FROM tienda.pedidos WHERE vence_en < now()
-          AND estado IN ('esperando_pago','esperando_transferencia','a_pagar_en_local','error_reserva')
-        ORDER BY vence_en LIMIT $1`, [limite],
+      `SELECT * FROM tienda.pedidos
+        WHERE (estado IN ('esperando_pago','esperando_transferencia','a_pagar_en_local','error_reserva') AND vence_en < now())
+           OR (estado = 'transferencia_informada' AND vence_en < now() - make_interval(hours => $2))
+        ORDER BY vence_en LIMIT $1`, [limite, GRACIA_INFORMADA_HORAS],
     );
     let vencidos = 0;
     for (const p of rows) {
@@ -561,11 +593,11 @@ export function crearServicioPedidos(deps: DepsPedidos) {
           const ahora = (await pool.query<{ estado: string }>("SELECT estado FROM tienda.pedidos WHERE id = $1", [p.id])).rows[0];
           if (ahora?.estado !== "esperando_pago") continue;
         }
-        // Transferencia que se confirma sola: antes de vencer, se mira si llegó y no se procesó todavía.
-        if (p.estado === "esperando_transferencia" && (p.transferencia_via === "talo" || p.transferencia_via === "mercadopago")) {
+        // Transferencia que se confirma sola (esperando o ya informada): antes de vencer, se mira si llegó y no se procesó.
+        if (["esperando_transferencia", "transferencia_informada"].includes(p.estado) && (p.transferencia_via === "talo" || p.transferencia_via === "mercadopago")) {
           await (p.transferencia_via === "talo" ? transferencias.conciliarTalo(p.id) : transferencias.conciliarMp());
           const ahora = (await pool.query<{ estado: string }>("SELECT estado FROM tienda.pedidos WHERE id = $1", [p.id])).rows[0];
-          if (ahora?.estado !== "esperando_transferencia") continue;
+          if (ahora?.estado !== p.estado) continue;
         }
         if (p.estado === "error_reserva") {
           // Por si Stocker sí había apartado: se cancela del otro lado (no existe = nada que hacer).
@@ -574,7 +606,8 @@ export function crearServicioPedidos(deps: DepsPedidos) {
           await evento(pool, p.id, "sin_confirmar", "vencimientos", "Se liberó cualquier reserva que hubiera quedado en Stocker");
           continue;
         }
-        const v = await liberar(p, "vencido", "No se pagó a tiempo", "vencimientos");
+        const motivoVenc = p.estado === "transferencia_informada" ? "Pasaron 72 h con el comprobante sin confirmar: se liberó la mercadería" : "No se pagó a tiempo";
+        const v = await liberar(p, "vencido", motivoVenc, "vencimientos");
         if (v) {
           vencidos++;
           await deps.colas.email("pedido_vencido", v.email, await datosMail(v, null));

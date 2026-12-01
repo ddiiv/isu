@@ -267,6 +267,7 @@ export function crearAsistente(d: DepsAsistente) {
     const ESTADO: Record<string, string> = {
       esperando_pago: "está esperando el pago", esperando_transferencia: "está esperando tu transferencia", transferencia_informada: "tiene la transferencia informada: la estamos verificando",
       a_pagar_en_local: "te espera en el local para pagarlo y retirarlo", pagado: "está pago y lo estamos preparando", pagado_tarde: "recibió el pago fuera de término: te vamos a escribir",
+      contracargo: "tiene una novedad con el pago que estamos revisando",
       listo_para_retirar: `está listo para retirar${p.local_retiro ? ` en ${p.local_retiro}` : ""}`, retirado: "ya fue retirado", enviado: "está en camino", entregado: "ya fue entregado",
       vencido: "venció sin pago", cancelado: "fue cancelado", sin_stock: "no se pudo confirmar por falta de stock",
     };

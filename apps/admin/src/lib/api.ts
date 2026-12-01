@@ -76,6 +76,7 @@ export const ESTADOS: Record<string, [string, string]> = {
   a_pagar_en_local: ["Paga en el local", "bg-amber-50 text-amber-800"],
   pagado: ["Pagado", "bg-ahorro-claro text-ahorro"],
   pagado_tarde: ["Pagado tarde · revisar", "bg-red-50 text-oferta"],
+  contracargo: ["Contracargo · revisar", "bg-red-50 text-oferta"],
   listo_para_retirar: ["Listo para retirar", "bg-marca-claro text-marca"],
   retirado: ["Retirado", "bg-fondo-suave text-tinta"],
   enviado: ["Enviado", "bg-marca-claro text-marca"],

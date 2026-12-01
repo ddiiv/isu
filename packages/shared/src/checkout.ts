@@ -10,6 +10,19 @@ import { MAX_LINEAS_CARRITO, MAX_PACKS_POR_LINEA, MAX_UNIDADES_POR_ARTICULO } fr
 
 const texto = (min: number, max: number) => z.string().trim().min(min).max(max);
 export const Email = z.string().trim().toLowerCase().max(150).email("Email inválido");
+
+/*
+ * El email reducido a "una persona", para topes por cliente. Saca la etiqueta "+lo-que-sea" (todos los proveedores
+ * la ignoran) y, en Gmail, los puntos del nombre (gmail los ignora). Así "a+1@gmail", "a+2@gmail" y "a.1@gmail"
+ * cuentan como el mismo buzón y no se puede saltar un cupón de un uso por cliente cambiando el alias. El de la BD
+ * se canoniza igual en SQL (cotizar.ts). No valida: se usa sobre un Email ya validado.
+ */
+export function emailCanonico(email: string): string {
+  const [local = "", dominio = ""] = email.trim().toLowerCase().split("@");
+  let n = local.split("+")[0]!;
+  if (dominio === "gmail.com" || dominio === "googlemail.com") n = n.replace(/\./g, "");
+  return dominio ? `${n}@${dominio}` : n;
+}
 export const Contrasena = z.string().min(8, "Al menos 8 caracteres").max(128);
 export const Telefono = z.string().trim().regex(/^[+\d\s()-]{8,25}$/, "Teléfono inválido");
 export const Dni = z.string().trim().regex(/^\d{7,8}$|^\d{11}$/, "DNI (7 u 8 números) o CUIT (11)");

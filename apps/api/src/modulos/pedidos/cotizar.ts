@@ -3,7 +3,7 @@ import { ErrorHttp } from "../../lib/errores.js";
 import { conRebaja, type Descuentos } from "../../lib/descuentos.js";
 import { buscarCupon, categoriasDe, CODIGO, elegir, motivoNoVigente, normalizarCodigo, promocionesVigentes, type CuponAplicado, type LineaParaCupon } from "../../lib/cupones.js";
 import {
-  centavos, clavePack, conDescuento, esPack, formatearPesos, leerPacks, MAX_PACKS_POR_LINEA, PACKS_POR_DEFECTO, porcentajePack,
+  centavos, clavePack, conDescuento, emailCanonico, esPack, formatearPesos, leerPacks, MAX_PACKS_POR_LINEA, PACKS_POR_DEFECTO, porcentajePack,
   type AjustePacks, type Cotizacion, type ItemCarrito, type LineaCotizada, type MedioPago, type PackCotizado,
 } from "@isu/shared";
 
@@ -224,8 +224,15 @@ export async function cotizar(
       } else {
         avisoCupon = motivoNoVigente(escrito);
         if (!avisoCupon && escrito.usosPorCliente !== null && opciones.email) {
+          // Por persona, no por texto del email: los alias del mismo buzón (+etiqueta y, en gmail, los puntos) cuentan como uno.
+          // El email guardado se canoniza igual en SQL para que las filas viejas también cuenten. Ver emailCanonico (shared).
           const usados = await pool.query<{ n: number }>(
-            "SELECT count(*)::int AS n FROM tienda.cupon_usos WHERE cupon_id = $1 AND lower(email) = lower($2) AND vigente", [escrito.id, opciones.email]);
+            `SELECT count(*)::int AS n FROM tienda.cupon_usos WHERE cupon_id = $1 AND vigente AND (
+               CASE WHEN split_part(lower(email), '@', 2) IN ('gmail.com','googlemail.com')
+                    THEN replace(split_part(split_part(lower(email), '@', 1), '+', 1), '.', '')
+                    ELSE split_part(split_part(lower(email), '@', 1), '+', 1) END
+               || '@' || split_part(lower(email), '@', 2)) = $2`,
+            [escrito.id, emailCanonico(opciones.email)]);
           if (usados.rows[0]!.n >= escrito.usosPorCliente) avisoCupon = escrito.usosPorCliente === 1 ? "Ya usaste este cupón." : `Ya usaste este cupón ${escrito.usosPorCliente} veces.`;
         }
         if (avisoCupon) escrito = null;

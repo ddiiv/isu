@@ -81,7 +81,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
            FROM tienda.pedidos`),
       pool.query<{ estado: string; n: number }>(
         `SELECT estado, count(*)::int AS n FROM tienda.pedidos
-          WHERE estado IN ('esperando_pago','esperando_transferencia','transferencia_informada','a_pagar_en_local','pagado','pagado_tarde','listo_para_retirar') GROUP BY estado`),
+          WHERE estado IN ('esperando_pago','esperando_transferencia','transferencia_informada','a_pagar_en_local','pagado','pagado_tarde','listo_para_retirar','contracargo') GROUP BY estado`),
       pool.query<{ publicados: number; sin_fotos: number; agotados: number; sin_medidas: number }>(
         `SELECT count(*) FILTER (WHERE p.visible AND p.en_stocker)::int AS publicados,
                 -- Etapa 15: sin peso o medidas se cotizan con la prenda por defecto de Ajustes.

@@ -19,6 +19,7 @@ const TEXTO: Record<string, [string, string]> = {
   a_pagar_en_local: ["Te esperamos en el local", "Tus prendas están separadas. Las pagás al retirarlas."],
   pagado: ["¡Pago confirmado!", "Gracias por tu compra. Te avisamos por mail cada novedad."],
   pagado_tarde: ["Recibimos tu pago", "Llegó después del vencimiento: te escribimos para confirmar el stock o devolverte el dinero."],
+  contracargo: ["Estamos revisando tu pago", "Mercado Pago marcó una novedad con el pago. Lo estamos revisando; si hace falta, te escribimos."],
   vencido: ["El pedido venció", "No recibimos el pago a tiempo y liberamos las prendas. Si ya pagaste, escribinos con el comprobante."],
   cancelado: ["Pedido cancelado", "Si pagaste, te devolvemos el dinero por el mismo medio."],
   sin_stock: ["No pudimos confirmar el pedido", "Justo se vendió algo de tu carrito. No se te cobró nada."],
