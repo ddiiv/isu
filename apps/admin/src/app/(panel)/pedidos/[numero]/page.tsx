@@ -31,6 +31,8 @@ export default function Pedido({ params }: { params: Promise<{ numero: string }>
   const [cancelando, setCancelando] = useState(false);
   const [notas, setNotas] = useState<string | null>(null);
   const operador = puede(yo, "operador");
+  // Registrar un pago a mano deja el pedido pagado sin cobro automático: sólo el dueño.
+  const dueno = puede(yo, "dueno");
 
   if (error) return <Mensaje>{error}</Mensaje>;
   if (!d) return <Cargando />;
@@ -110,7 +112,7 @@ export default function Pedido({ params }: { params: Promise<{ numero: string }>
 
           {p.entrega === "envio" && <CajaEnvio numero={p.numero} pedido={p} />}
 
-          {operador && PENDIENTES.includes(p.estado) && p.medio_pago !== "mercadopago" && p.medio_pago !== "pagofacil" && (
+          {dueno && PENDIENTES.includes(p.estado) && p.medio_pago !== "mercadopago" && p.medio_pago !== "pagofacil" && (
             <Tarjeta titulo={p.medio_pago === "local" ? "Registrar cobro en el local" : "Registrar transferencia"}>
               {!pago ? <Boton onClick={() => setPago({ monto: p.total, referencia: "" })}>Registrar pago</Boton> : (
                 <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void accion(() => api(`pedidos/${p.numero}/pago`, { cuerpo: { medio: medioPago, monto: pago.monto, referencia: pago.referencia } }), "Pago registrado. Stocker ya lo deja despachar."); setPago(null); }}>

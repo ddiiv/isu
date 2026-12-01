@@ -72,7 +72,7 @@ export async function rutasIngresoAdmin(app: FastifyInstance, deps: { pool: pg.P
   api.post("/v1/admin/2fa", { schema: { body: z.object({ codigo: z.string().regex(/^\d{6}$/) }).strict() } }, async (req, reply) => {
     const a = await leerAdmin(deps.pool, req);
     if (!a) throw new ErrorHttp(401, "sin_sesion", "Ingresá al backoffice.");
-    await frenar(deps.redis, "admin-2fa", String(a.id), 10, 900);
+    await frenar(deps.redis, "admin-2fa", String(a.id), 10, 900, { fallaCerrado: true });
     const { rows } = await deps.pool.query<FilaAdmin>("SELECT * FROM tienda.admins WHERE id = $1", [a.id]);
     const f = rows[0]!;
     if (!f.totp_cifrado) throw new ErrorHttp(409, "sin_2fa", "Primero configurá el doble factor.");

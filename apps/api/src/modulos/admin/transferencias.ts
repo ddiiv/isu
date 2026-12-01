@@ -64,7 +64,7 @@ export async function rutasTransferenciasAdmin(app: FastifyInstance, deps: {
   api.post("/v1/admin/transferencias/:id/asignar", {
     schema: { params: z.object({ id: Id }), body: z.object({ pedido: z.string().trim().toUpperCase().regex(/^ISU-\d{4,10}$/, "Un número de pedido, como ISU-1234") }).strict() },
   }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno"); // asignar una transferencia la da por pagada: sólo el dueño (2026-11-30)
     const r = await deps.transferencias.asignarAMano(req.params.id, req.body.pedido, `${a.email} (a mano)`);
     await auditar(pool, a, "asignar_transferencia", "transferencia", req.params.id, { pedido: req.body.pedido }, ip(req));
     return r;
@@ -73,7 +73,7 @@ export async function rutasTransferenciasAdmin(app: FastifyInstance, deps: {
   api.post("/v1/admin/transferencias/:id/descartar", {
     schema: { params: z.object({ id: Id }), body: z.object({ nota: z.string().trim().max(300).nullable().optional() }).strict() },
   }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno"); // asignar una transferencia la da por pagada: sólo el dueño (2026-11-30)
     const r = await deps.transferencias.descartar(req.params.id, req.body.nota || null, a.email);
     await auditar(pool, a, "descartar_transferencia", "transferencia", req.params.id, { nota: req.body.nota ?? null }, ip(req));
     return r;

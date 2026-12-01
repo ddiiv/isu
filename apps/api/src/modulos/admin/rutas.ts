@@ -145,7 +145,8 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
   api.post("/v1/admin/pedidos/:numero/pago", {
     schema: { params: z.object({ numero: NUMERO }), body: z.object({ medio: z.enum(["transferencia", "local"]), monto: z.number().int().positive(), referencia: z.string().trim().min(3).max(80) }).strict() },
   }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    // Deja el pedido pagado sin que nadie haya cobrado de forma automática: sólo el dueño (2026-11-30).
+    const a = await exigir(pool, req, "dueno");
     const r = await deps.servicio.pagar(req.params.numero, { proveedor: req.body.medio, externo: req.body.referencia, monto: req.body.monto, detalle: { desde: "backoffice" }, quien: a.email });
     await auditar(pool, a, "registrar_pago", "pedido", req.params.numero, req.body, ip(req));
     return r;
@@ -816,7 +817,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     return { descuentos: rows };
   });
   api.post("/v1/admin/descuentos", { schema: { body: Descuento } }, async (req, reply) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno");
     const { rows } = await pool.query<{ id: number }>(
       "INSERT INTO tienda.descuentos (nombre, porcentaje, alcance, categoria_ids, producto_ids, desde, hasta, activo, liquidacion, temporada, creado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id",
       [...aFila(req.body), a.email]);
@@ -825,7 +826,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     return reply.code(201).send({ id: rows[0]!.id });
   });
   api.put("/v1/admin/descuentos/:id", { schema: { params: z.object({ id: Id }), body: Descuento } }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno");
     const r = await pool.query(
       "UPDATE tienda.descuentos SET nombre=$2, porcentaje=$3, alcance=$4, categoria_ids=$5, producto_ids=$6, desde=$7, hasta=$8, activo=$9, liquidacion=$10, temporada=$11, actualizado_en=now() WHERE id = $1 AND NOT relampago",
       [req.params.id, ...aFila(req.body)]).catch((e) => { throw topeDelEvento(e); });
@@ -835,7 +836,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     return { ok: true };
   });
   api.delete("/v1/admin/descuentos/:id", { schema: { params: z.object({ id: Id }) } }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno");
     const r = await pool.query("DELETE FROM tienda.descuentos WHERE id = $1 AND NOT relampago", [req.params.id]);
     if (!r.rowCount) throw new ErrorHttp(404, "no_encontrado", "No existe ese descuento.");
     await auditar(pool, a, "borrar_descuento", "descuento", req.params.id, null, ip(req));
@@ -879,7 +880,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     return { relampagos: rows.map((r) => ({ ...r, productos: productos(r.porcentaje, r.productoIds) })) };
   });
   api.post("/v1/admin/relampagos", { schema: { body: Relampago } }, async (req, reply) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno");
     const { rows } = await pool.query<{ id: number }>(
       "INSERT INTO tienda.descuentos (nombre, porcentaje, alcance, producto_ids, desde, hasta, activo, relampago, creado_por) VALUES ($1,$2,'productos',$3,$4,$5,$6,true,$7) RETURNING id",
       [...filaRelampago(req.body), a.email]);
@@ -888,7 +889,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     return reply.code(201).send({ id: rows[0]!.id });
   });
   api.put("/v1/admin/relampagos/:id", { schema: { params: z.object({ id: Id }), body: Relampago } }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno");
     const r = await pool.query(
       "UPDATE tienda.descuentos SET nombre=$2, porcentaje=$3, producto_ids=$4, desde=$5, hasta=$6, activo=$7, actualizado_en=now() WHERE id = $1 AND relampago",
       [req.params.id, ...filaRelampago(req.body)]);

@@ -362,6 +362,17 @@ Riesgo a investigar primero (tarea 3.0, `investigador` con Sonnet low):
     - primero simula.
     - Rutas: `POST /api/mercadolibre/publicar/guias {simular}` y `GET …/guias/estado`.
   - Tests: `test-ml-guias.cjs` pasa 51 y `test-ml-publicar.cjs` pasa 127/127.
+  - 2026-11-30, respuesta real de ML (con POST): trae las medidas de prenda (tag `CLOTHING_MEASURE`) y también las del cuerpo (`BODY_MEASURE`), que se descartan.
+    - Nombres de ML: "Ancho de la cintura de la prenda", "Ancho del hombro de la prenda", etc. Se cruzan con los de isu sacando "prenda" y pasando "hombros" a singular.
+    - Exigidas: ancho de cadera en PANTS y ancho de pecho en T_SHIRTS. El problema nuevo `MEDIDA_REQUERIDA_ML` avisa si faltan.
+    - La primera simulación dio 808 errores porque no se veía ninguna medida. Ya está corregido; `test-ml-guias.cjs` pasa 56.
+    - Con los nombres reales, 52 de 59 guías de la tienda quedan bien. Hay que corregir 7 en isu:
+      - Buzo con Capucha (Monaco): usa los nombres sueltos "Hombro", "Pecho", "Manga" y "Cintura";
+      - Abel: falta la cadera en 3XL;
+      - Loan: tiene "Ancho Bota";
+      - Niza: usa contornos;
+      - Mary: tiene "Ancho de cintura", que ML no acepta en remeras;
+      - Microfibra: guía vieja, en una publicación del formato viejo.
   - **Pendiente:**
     - después del deploy, volver a abrir la ruta de medidas: ahora tiene que mostrar las medidas;
     - correr "Ver qué cambiaría" de la tarjeta nueva y revisar los errores antes de aplicar.

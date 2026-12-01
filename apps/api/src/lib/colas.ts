@@ -13,7 +13,7 @@ export interface Colas {
   email(plantilla: Plantilla, para: string, datos: Record<string, unknown>): Promise<void>;
   stocker(nombre: "cobro" | "stock" | "invalidar" | "catalogo" | "envio", datos: Record<string, unknown>, id?: string): Promise<void>;
   /** Etapa 4: trabajos de envíos (Mercado Envíos después del pago, seguir un envío ya, preparar solo uno recién pagado, un aviso por WhatsApp). */
-  envios(nombre: "mercado-envios" | "seguir" | "preparar" | "avisar" | "empleados" | "conversion", datos: Record<string, unknown>, id?: string): Promise<void>;
+  envios(nombre: "mercado-envios" | "seguir" | "preparar" | "avisar" | "empleados" | "conversion" | "ga", datos: Record<string, unknown>, id?: string): Promise<void>;
   /** Dibujar de nuevo la guía de talles y los colores de estos productos (un trabajo por producto; los repetidos se juntan). */
   fotosAuto(slugs: string[]): Promise<void>;
   cerrar(): Promise<void>;

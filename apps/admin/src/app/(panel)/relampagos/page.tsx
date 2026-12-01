@@ -31,7 +31,8 @@ const vacio = (): Form => { const d = Date.now(); return { nombre: "", porcentaj
 
 export default function Relampagos() {
   const yo = useYo();
-  const operador = puede(yo, "operador");
+  // Mueven plata (precios, cupones, pagos): sólo el dueño (2026-11-30).
+  const operador = puede(yo, "dueno");
   const { datos, error, recargar } = useDatos<{ relampagos: Relampago[] }>("relampagos");
   const { datos: sug, recargar: recargarSug } = useDatos<{ sugerencias: Sugerencia[] }>("relampagos/sugerencias");
   const [f, setF] = useState<Form | null>(null);

@@ -11,6 +11,7 @@ import { TIPOS_AVISO, type Envios, type TipoAviso } from "./envios/envios.js";
 import type { Carritos } from "./correo/carritos.js";
 import type { Whatsapp } from "@isu/envios";
 import type { Conversiones } from "./meta/conversiones.js";
+import type { CompraGa } from "./ga/compra.js";
 import { regenerarFotosAuto } from "./fotos/auto.js";
 import type { Almacen } from "@isu/almacen";
 
@@ -36,6 +37,7 @@ import type { Almacen } from "@isu/almacen";
  * envios/carritos-abandonados  cada 10 minutos: purga los carritos viejos y manda el recordatorio (un solo mail) a quien lo pidió.
  * envios/mercado-envios  trae el envío que creó Mercado Pago con el pago.
  * envios/conversion      la compra pagada a la API de conversiones de Meta (la encola la API).
+ * envios/ga              la compra pagada a Google Analytics 4 (Measurement Protocol; la encola la API).
  * envios/empleados       venta pagada: al grupo de WhatsApp de los empleados, por el portal mayorista (API).
  * envios/avisar          un WhatsApp: «pago recibido» (API) o el que se manda a mano desde el pedido.
  * envios/preparar        prepara solo el envío de un pedido recién pagado (lo hace la API).
@@ -65,6 +67,8 @@ export interface Extras {
   whatsapp?: Whatsapp | null;
   /** API de conversiones de Meta (sin META_PIXEL_ID y META_CAPI_TOKEN no hay). */
   conversiones?: Conversiones;
+  /** La compra a Google Analytics desde el servidor (sin GA_API_SECRET no hay). */
+  compraGa?: CompraGa;
   /** El PDF del pedido para el cliente (cabecera de «aviso_pedido_pagado»); null si el pedido no existe. */
   pdfPedido?: (numero: string) => Promise<Buffer | null>;
   /** Dónde están las fotos (FOTOS_DIR o R2) y a quién avisar cuando una imagen cambia; sin almacén no se dibujan. */
@@ -258,6 +262,13 @@ export function crearProcesadores(deps?: Dependencias, extras: Extras = {}): Rec
         const numero = String(t.data?.numero ?? "");
         if (!NUMERO.test(numero)) throw sinReintento("Datos inválidos");
         return extras.conversiones.compra(numero);
+      },
+      // La compra pagada, a Google Analytics (Measurement Protocol; sin GA_API_SECRET, se omite).
+      ga: async (t) => {
+        if (!extras.compraGa) return { omitido: "sin GA_API_SECRET" };
+        const numero = String(t.data?.numero ?? "");
+        if (!NUMERO.test(numero)) throw sinReintento("Datos inválidos");
+        return extras.compraGa.compra(numero);
       },
       // Venta pagada de la tienda: al grupo de WhatsApp de los empleados (lo encola la API).
       empleados: async (t) => {

@@ -58,7 +58,7 @@ const json = (res: http.ServerResponse, status: number, cuerpo: unknown) => { re
 const stockerRecibidos: Array<Record<string, unknown>> = [];
 const preferencias: Array<Record<string, unknown>> = [];
 
-let adminOperador = "", adminLectura = "";
+let adminOperador = "", adminLectura = "", adminDueno = "";
 const IP = { "x-isu-interno": INTERNO, "x-isu-ip": "10.8.8.8" };
 const post = (url: string, payload: unknown, headers: Record<string, string> = {}) => app.inject({ method: "POST", url, payload: payload as object, headers: { ...IP, ...headers } });
 const get = (url: string, headers: Record<string, string> = {}) => app.inject({ method: "GET", url, headers: { ...IP, ...headers } });
@@ -141,6 +141,7 @@ beforeAll(async () => {
     return crearSesionAdmin(pool, a.rows[0].id, true, "10.8.8.8", null);
   };
   adminOperador = await admin("qa-envio-operador@test.com", "operador");
+  adminDueno = await admin("qa-envio-duena-pagos@test.com", "dueno");
   adminLectura = await admin("qa-envio-lectura@test.com", "lectura");
 });
 afterAll(async () => {
@@ -341,7 +342,7 @@ describe("pedido con transporte", () => {
       expect(rows[0]).toMatchObject({ transporte: "moto", servicio_envio: "en_el_dia", envio: 450_000 });
       expect(stockerRecibidos.at(-1)!.envio).toMatchObject({ tipo: "moto", despacharAntesDe: expect.any(String) });
       // Se cobra y se despacha a mano, como el estándar: no hay nada que preparar con un transporte.
-      expect((await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: "QA-MOTO-1" }, adm(adminOperador))).statusCode).toBe(200);
+      expect((await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: "QA-MOTO-1" }, adm(adminDueno))).statusCode).toBe(200);
       expect((await get("/v1/admin/envios?vista=preparar", adm(adminOperador))).json().envios.map((e: { numero: string }) => e.numero)).not.toContain(numero);
       expect((await post("/v1/admin/envios/preparar", { numeros: [numero] }, adm(adminOperador))).json().resultados[0]).toMatchObject({ ok: false, mensaje: expect.stringMatching(/a mano/) });
       expect((await post(`/v1/admin/pedidos/${numero}/entrega`, { estado: "enviado" }, adm(adminOperador))).statusCode).toBe(200);
@@ -392,7 +393,7 @@ describe("envíos que se preparan solos al cobrarse", () => {
     expect(r.statusCode, r.body).toBe(201);
     const numero = r.json().numero as string;
     const { rows } = await pool.query("SELECT total FROM tienda.pedidos WHERE numero = $1", [numero]);
-    expect((await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: `QA-AUTO-${sufijo}` }, adm(adminOperador))).statusCode).toBe(200);
+    expect((await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: `QA-AUTO-${sufijo}` }, adm(adminDueno))).statusCode).toBe(200);
     return numero;
   };
   afterEach(() => pool.query("DELETE FROM tienda.ajustes WHERE clave IN ('prepararEnviosSolos', 'cursorNovedadesStocker')"));
@@ -456,7 +457,7 @@ describe("backoffice de envíos", () => {
     const r = await post("/v1/pedidos", pedido("adm", { opcion: "andreani:domicilio" }));
     numero = r.json().numero;
     const { rows } = await pool.query("SELECT total FROM tienda.pedidos WHERE numero = $1", [numero]);
-    const pago = await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: "QA-TRF-1" }, adm(adminOperador));
+    const pago = await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: "QA-TRF-1" }, adm(adminDueno));
     expect(pago.statusCode, pago.body).toBe(200);
   });
   it("sin sesión 401; con rol lectura no prepara", async () => {
@@ -514,7 +515,7 @@ describe("backoffice de envíos", () => {
     const n = r.json().numero as string;
     expect((await post(`/v1/admin/envios/${n}/whatsapp`, {}, adm(adminOperador))).json().error).toBe("sin_aviso"); // sin pagar
     const { rows } = await pool.query("SELECT total FROM tienda.pedidos WHERE numero = $1", [n]);
-    await post(`/v1/admin/pedidos/${n}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: "QA-TRF-WA" }, adm(adminOperador));
+    await post(`/v1/admin/pedidos/${n}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: "QA-TRF-WA" }, adm(adminDueno));
     expect(enviados.some((e) => e.nombre === "avisar" && e.datos.numero === n && e.datos.tipo === "pago_recibido" && !e.datos.quien)).toBe(true);
     expect(enviados.some((e) => e.nombre === "avisar" && e.datos.numero === numero)).toBe(false);
     // Pagado: también el aviso a los empleados para armarlo (con o sin el tilde del cliente).
@@ -531,7 +532,7 @@ describe("backoffice de envíos", () => {
     const pagar = async (sufijo: string, extra: Record<string, unknown>) => {
       const n = (await post("/v1/pedidos", pedido(sufijo, { opcion: "andreani:domicilio" }, extra))).json().numero as string;
       const { rows } = await pool.query("SELECT total, medicion FROM tienda.pedidos WHERE numero = $1", [n]);
-      await post(`/v1/admin/pedidos/${n}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: `QA-TRF-${sufijo}` }, adm(adminOperador));
+      await post(`/v1/admin/pedidos/${n}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: `QA-TRF-${sufijo}` }, adm(adminDueno));
       return { n, medicion: rows[0].medicion };
     };
     const con = await pagar("capi1", { medicion: { fbp: "fb.1.1700000000000.123456", ua: "Mozilla/5.0 test" } });
@@ -570,7 +571,7 @@ describe("Correo Argentino (MiCorreo) en el backoffice", () => {
   const pagado = async (n: string) => {
     const numero = (await post("/v1/pedidos", pedido(n, { opcion: "correo_argentino:domicilio" }))).json().numero as string;
     const { rows } = await pool.query("SELECT total FROM tienda.pedidos WHERE numero = $1", [numero]);
-    expect((await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: `QA-CA-${n}` }, adm(adminOperador))).statusCode).toBe(200);
+    expect((await post(`/v1/admin/pedidos/${numero}/pago`, { medio: "transferencia", monto: rows[0].total, referencia: `QA-CA-${n}` }, adm(adminDueno))).statusCode).toBe(200);
     return numero;
   };
   const envio = async (numero: string) => (await pool.query(

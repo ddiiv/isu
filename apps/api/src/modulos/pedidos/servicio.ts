@@ -205,13 +205,18 @@ export function crearServicioPedidos(deps: DepsPedidos) {
     }
     const stocker = await stockerOError();
 
-    // El cliente queda registrado aunque no tenga cuenta: así sus pedidos aparecen si después se registra.
+    /*
+     * El cliente queda registrado aunque no tenga cuenta: así sus pedidos aparecen si después se registra.
+     * Sin sesión, un email que ya tiene cuenta con contraseña NO se toca ni se le cuelga el pedido: el registro
+     * no verifica el email, y quien se registrara con el email de otro vería sus compras (pre-hijack). Ese
+     * pedido queda sin cuenta y se ve con el enlace del mail; para verlo en la cuenta, hay que ingresar antes.
+     */
     const clienteId = ctx.clienteId ?? (await pool.query<{ id: number }>(
       `INSERT INTO tienda.clientes (email, nombre, apellido, telefono, dni) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (email) DO UPDATE SET telefono = COALESCE(tienda.clientes.telefono, EXCLUDED.telefono),
-         dni = COALESCE(tienda.clientes.dni, EXCLUDED.dni) RETURNING id`,
+         dni = COALESCE(tienda.clientes.dni, EXCLUDED.dni) WHERE tienda.clientes.hash IS NULL RETURNING id`,
       [contacto.email, contacto.nombre, contacto.apellido, contacto.telefono, contacto.dni],
-    )).rows[0]!.id;
+    )).rows[0]?.id ?? null;
 
     const acceso = tokenNuevo(24);
     const cli = await pool.connect();
@@ -467,6 +472,8 @@ export function crearServicioPedidos(deps: DepsPedidos) {
       if (p.entrega === "envio" && p.avisos_whatsapp) await deps.colas.envios("avisar", { numero: p.numero, tipo: "pago_recibido" }, `pago-wa-${p.numero}`);
       // A Meta (API de conversiones): sólo si quien compró aceptó las cookies (el checkout guarda `medicion` sólo en ese caso).
       if (p.medicion) await deps.colas.envios("conversion", { numero: p.numero }, `conversion-${p.numero}`);
+      // A Google Analytics desde el servidor: la venta queda registrada aunque no vuelva a la página del pedido (sin datos personales).
+      await deps.colas.envios("ga", { numero: p.numero }, `ga-${p.numero}`);
       // Al grupo de WhatsApp de los empleados, para que lo armen (por el portal mayorista: PORTAL_AVISOS_TOKEN en el worker).
       await deps.colas.envios("empleados", { numero: p.numero }, `empleados-${p.numero}`);
       // Aviso interno de la venta: el worker lo manda a CORREO_VENTAS (si está) y arma todo desde la base; `para` no se usa.

@@ -89,6 +89,9 @@ export const MedicionPedido = z.object({
   fbp: z.string().regex(/^fb\.\d\.\d{10,14}\.\d{1,12}$/).optional(),
   fbc: z.string().regex(/^fb\.\d\.\d{10,14}\.[A-Za-z0-9_-]{4,300}$/).optional(),
   ua: z.string().max(300).optional(),
+  // Google Analytics: el client_id (de la cookie _ga) y la sesión, para atribuir la compra informada desde el servidor.
+  gaCid: z.string().regex(/^\d{1,12}\.\d{9,11}$/).optional(),
+  gaSid: z.string().regex(/^\d{9,11}$/).optional(),
 }).strict();
 export type MedicionPedido = z.infer<typeof MedicionPedido>;
 

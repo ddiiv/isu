@@ -29,7 +29,8 @@ const ESTADO: Record<Recibida["estado"], [string, string]> = {
 
 function Transferencias() {
   const yo = useYo();
-  const operador = puede(yo, "operador");
+  // Mueven plata (precios, cupones, pagos): sólo el dueño (2026-11-30).
+  const operador = puede(yo, "dueno");
   const sp = useSearchParams();
   const router = useRouter();
   const estado = sp.get("estado") === "todas" ? "todas" : "por_resolver";

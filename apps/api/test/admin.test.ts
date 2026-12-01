@@ -459,14 +459,14 @@ describe("categorías y descuentos", () => {
     expect((await req("DELETE", `/v1/admin/categorias/${r.json().id}`, operador)).statusCode).toBe(200);
   });
   it("un descuento por producto baja el precio en la tienda y muestra el de antes", async () => {
-    const mal = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm malo", porcentaje: 20, alcance: "productos" });
+    const mal = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm malo", porcentaje: 20, alcance: "productos" });
     expect(mal.statusCode).toBe(400);
-    const r = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm jogger", porcentaje: 20, alcance: "productos", productoIds: [ids["qa-adm-2"]] });
+    const r = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm jogger", porcentaje: 20, alcance: "productos", productoIds: [ids["qa-adm-2"]] });
     expect(r.statusCode).toBe(201);
     const p = (await app.inject("/v1/productos/qa-adm-2")).json();
     expect(p).toMatchObject({ precio: 1_600_000, precioLista: 2_000_000, descuento: 20 });
     // Vencido: deja de aplicar.
-    await req("PUT", `/v1/admin/descuentos/${r.json().id}`, operador, { nombre: "QA adm jogger", porcentaje: 20, alcance: "productos", productoIds: [ids["qa-adm-2"]], hasta: "2020-01-02T00:00:00Z", desde: "2020-01-01T00:00:00Z" });
+    await req("PUT", `/v1/admin/descuentos/${r.json().id}`, dueno, { nombre: "QA adm jogger", porcentaje: 20, alcance: "productos", productoIds: [ids["qa-adm-2"]], hasta: "2020-01-02T00:00:00Z", desde: "2020-01-01T00:00:00Z" });
     expect((await app.inject("/v1/productos/qa-adm-2")).json().descuento).toBeNull();
   });
   it("relámpago: separado de los descuentos normales, tope de 48 h y programado no se muestra antes de tiempo", async () => {
@@ -474,21 +474,21 @@ describe("categorías y descuentos", () => {
     const slugs = async () => (await app.inject("/v1/productos?coleccion=relampago")).json().productos.map((x: { slug: string }) => x.slug);
     const ficha = async () => (await app.inject("/v1/productos/qa-adm-2")).json();
     // Un descuento normal que termina pronto YA NO es relámpago.
-    const normal = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm corto", porcentaje: 35, alcance: "productos", productoIds: [ids["qa-adm-2"]], hasta: en(5) });
+    const normal = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm corto", porcentaje: 35, alcance: "productos", productoIds: [ids["qa-adm-2"]], hasta: en(5) });
     expect(normal.statusCode, normal.body).toBe(201);
     expect((await ficha()).descuento).toBe(35);
     expect((await ficha()).descuentoHasta).toBeNull();
     expect(await slugs()).not.toContain("qa-adm-2");
     expect((await app.inject("/v1/config")).json().relampago).toBeNull();
     // Y la pantalla de descuentos normales no lista ni toca los relámpagos (ni al revés).
-    await req("DELETE", `/v1/admin/descuentos/${normal.json().id}`, operador);
+    await req("DELETE", `/v1/admin/descuentos/${normal.json().id}`, dueno);
     const cuerpo = { nombre: "QA adm relámpago", porcentaje: 35, productoIds: [ids["qa-adm-2"]] };
-    expect((await req("POST", "/v1/admin/relampagos", operador, { ...cuerpo, hasta: en(49) })).statusCode).toBe(400);
-    expect((await req("POST", "/v1/admin/relampagos", operador, { ...cuerpo, desde: en(10), hasta: en(60) })).statusCode).toBe(400);
-    expect((await req("POST", "/v1/admin/relampagos", operador, { ...cuerpo, desde: en(10), hasta: en(5) })).statusCode).toBe(400);
+    expect((await req("POST", "/v1/admin/relampagos", dueno, { ...cuerpo, hasta: en(49) })).statusCode).toBe(400);
+    expect((await req("POST", "/v1/admin/relampagos", dueno, { ...cuerpo, desde: en(10), hasta: en(60) })).statusCode).toBe(400);
+    expect((await req("POST", "/v1/admin/relampagos", dueno, { ...cuerpo, desde: en(10), hasta: en(5) })).statusCode).toBe(400);
     // Programado: empieza en 2 h y dura 24 h; todavía no se ve.
     const desde = en(2), hasta = en(26);
-    const prog = await req("POST", "/v1/admin/relampagos", operador, { ...cuerpo, desde, hasta });
+    const prog = await req("POST", "/v1/admin/relampagos", dueno, { ...cuerpo, desde, hasta });
     expect(prog.statusCode, prog.body).toBe(201);
     expect((await ficha()).descuento).toBeNull();
     expect(await slugs()).not.toContain("qa-adm-2");
@@ -497,17 +497,17 @@ describe("categorías y descuentos", () => {
     expect(lista).toMatchObject({ estado: "programado", porcentaje: 35 });
     expect(lista.productos[0]).toMatchObject({ id: ids["qa-adm-2"], precio: 2_000_000, precioFinal: 1_300_000, mayorista: 800_000, margenSobrePiso: 500_000 });
     expect((await req("GET", "/v1/admin/descuentos", operador)).json().descuentos.some((d: { id: number }) => d.id === prog.json().id)).toBe(false);
-    expect((await req("PUT", `/v1/admin/descuentos/${prog.json().id}`, operador, { nombre: "QA adm x", porcentaje: 5, alcance: "todo" })).statusCode).toBe(404);
+    expect((await req("PUT", `/v1/admin/descuentos/${prog.json().id}`, dueno, { nombre: "QA adm x", porcentaje: 5, alcance: "todo" })).statusCode).toBe(404);
     // Empieza ya: sale en la colección, con fin y cartel.
     const ya = en(-0.01);
-    expect((await req("PUT", `/v1/admin/relampagos/${prog.json().id}`, operador, { ...cuerpo, desde: ya, hasta })).statusCode).toBe(200);
+    expect((await req("PUT", `/v1/admin/relampagos/${prog.json().id}`, dueno, { ...cuerpo, desde: ya, hasta })).statusCode).toBe(200);
     const f = await ficha();
     expect(f.descuentoHasta).toBe(hasta);
     expect(f.descuento).toBe(35);
     expect(await slugs()).toContain("qa-adm-2");
     expect((await app.inject("/v1/config")).json().relampago).toEqual({ porcentaje: 35, hasta });
     // Desactivado: sin descuento ni fin.
-    await req("PUT", `/v1/admin/relampagos/${prog.json().id}`, operador, { ...cuerpo, desde: ya, hasta, activo: false });
+    await req("PUT", `/v1/admin/relampagos/${prog.json().id}`, dueno, { ...cuerpo, desde: ya, hasta, activo: false });
     expect((await ficha()).descuentoHasta).toBeNull();
     expect(await slugs()).not.toContain("qa-adm-2");
   });
@@ -525,9 +525,9 @@ describe("categorías y descuentos", () => {
     expect((await sug()).some((s) => s.id === ids["qa-adm-2"])).toBe(false);
     await pool.query("UPDATE tienda.variantes SET precio_mayorista = precio * 40 / 100 WHERE producto_id = $1", [ids["qa-adm-2"]]);
     // Ya tiene un descuento programado: tampoco.
-    const d = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm futuro", porcentaje: 10, alcance: "productos", productoIds: [ids["qa-adm-2"]], desde: new Date(Date.now() + 86_400_000).toISOString() });
+    const d = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm futuro", porcentaje: 10, alcance: "productos", productoIds: [ids["qa-adm-2"]], desde: new Date(Date.now() + 86_400_000).toISOString() });
     expect((await sug()).some((s) => s.id === ids["qa-adm-2"])).toBe(false);
-    await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, operador);
+    await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, dueno);
     expect((await sug()).some((s) => s.id === ids["qa-adm-2"])).toBe(true);
   });
 });
@@ -665,7 +665,7 @@ describe("pedidos", () => {
   it("registrar el cobro en el local lo marca pagado y le avisa a Stocker", async () => {
     const n = await crear("a_pagar_en_local");
     enviados.length = 0;
-    const r = await req("POST", `/v1/admin/pedidos/${n}/pago`, operador, { medio: "local", monto: 1000000, referencia: "caja-1" });
+    const r = await req("POST", `/v1/admin/pedidos/${n}/pago`, dueno, { medio: "local", monto: 1000000, referencia: "caja-1" });
     expect(r.json()).toMatchObject({ estado: "pagado" });
     expect(enviados.some((e) => e.nombre === "cobro")).toBe(true);
     expect((await req("POST", `/v1/admin/pedidos/${n}/entrega`, operador, { estado: "entregado" })).json().error).toBe("transicion");
@@ -820,13 +820,13 @@ describe("cupones y promociones", () => {
     lectura2 = await ingresar("qa-adm-lec2@test.com", le.json().claveProvisoria);
   });
   it("crear, listar, editar; el código se guarda en mayúsculas y no se repite", async () => {
-    const r = await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "qa-adm-10" });
+    const r = await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "qa-adm-10" });
     expect(r.statusCode, r.body).toBe(201);
     const id = r.json().id;
-    expect((await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QA-ADM-10" })).json()).toMatchObject({ error: "codigo_repetido" });
+    expect((await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QA-ADM-10" })).json()).toMatchObject({ error: "codigo_repetido" });
     const l = (await req("GET", "/v1/admin/cupones", lectura2)).json().cupones.find((c: { id: number }) => c.id === id);
     expect(l).toMatchObject({ codigo: "QA-ADM-10", vigente: true, usos: 0, pedidosPagados: 0, descontado: 0 });
-    const e = await req("PUT", `/v1/admin/cupones/${id}`, operador, { ...base, codigo: "QA-ADM-10", nombre: "QA adm pausado", activo: false });
+    const e = await req("PUT", `/v1/admin/cupones/${id}`, dueno, { ...base, codigo: "QA-ADM-10", nombre: "QA adm pausado", activo: false });
     expect(e.statusCode, e.body).toBe(200);
     expect((await req("GET", "/v1/admin/cupones", operador)).json().cupones.find((c: { id: number }) => c.id === id).vigente).toBe(false);
     const aud = (await req("GET", "/v1/admin/auditoria?entidad=cupon", dueno)).json().registros;
@@ -846,28 +846,28 @@ describe("cupones y promociones", () => {
       { ...base, codigo: "QAADM7", tope: 0 },
       { ...base, codigo: "QAADM8", tipo: "monto", valor: 500_000, tope: 100_000 },
     ];
-    for (const b of mal) expect((await req("POST", "/v1/admin/cupones", operador, b)).statusCode, JSON.stringify(b)).toBe(400);
-    const promo = await req("POST", "/v1/admin/cupones", operador, { nombre: "QA adm envío gratis desde $50.000", tipo: "envio_gratis", valor: 0, automatico: true, minimo: 5_000_000 });
+    for (const b of mal) expect((await req("POST", "/v1/admin/cupones", dueno, b)).statusCode, JSON.stringify(b)).toBe(400);
+    const promo = await req("POST", "/v1/admin/cupones", dueno, { nombre: "QA adm envío gratis desde $50.000", tipo: "envio_gratis", valor: 0, automatico: true, minimo: 5_000_000 });
     expect(promo.statusCode, promo.body).toBe(201);
   });
   it("tope: se guarda, se lista y se puede sacar; en envío gratis no va", async () => {
-    const r = await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMTOPE", tope: 1_250_000, valor: 25 });
+    const r = await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMTOPE", tope: 1_250_000, valor: 25 });
     expect(r.statusCode, r.body).toBe(201);
     const id = r.json().id;
     const lista = async () => (await req("GET", "/v1/admin/cupones", operador)).json().cupones.find((c: { id: number }) => c.id === id);
     expect((await lista()).tope).toBe(1_250_000);
-    expect((await req("PUT", `/v1/admin/cupones/${id}`, operador, { ...base, codigo: "QAADMTOPE", tope: null })).statusCode).toBe(200);
+    expect((await req("PUT", `/v1/admin/cupones/${id}`, dueno, { ...base, codigo: "QAADMTOPE", tope: null })).statusCode).toBe(200);
     expect((await lista()).tope).toBeNull();
-    expect((await req("POST", "/v1/admin/cupones", operador, { nombre: "QA adm envío", tipo: "envio_gratis", valor: 0, codigo: "QAADM9", tope: 100_000 })).statusCode).toBe(400);
+    expect((await req("POST", "/v1/admin/cupones", dueno, { nombre: "QA adm envío", tipo: "envio_gratis", valor: 0, codigo: "QAADM9", tope: 100_000 })).statusCode).toBe(400);
   });
   it("mezcla: se guarda con su escala y se valida (tramos en orden, mayorista no mayor que la cantidad, sin valor)", async () => {
     const m = { nombre: "QA adm mezcla", tipo: "mezcla", valor: 0, codigo: "QAADMMEZ", escala: [{ desde: 3, mayorista: 1 }, { desde: 5, mayorista: 2 }], tope: 1_500_000, maxMayorista: 3 };
-    const r = await req("POST", "/v1/admin/cupones", operador, m);
+    const r = await req("POST", "/v1/admin/cupones", dueno, m);
     expect(r.statusCode, r.body).toBe(201);
     const id = r.json().id;
     expect((await req("GET", "/v1/admin/cupones", operador)).json().cupones.find((c: { id: number }) => c.id === id))
       .toMatchObject({ tipo: "mezcla", escala: m.escala, tope: 1_500_000, maxMayorista: 3 });
-    expect((await req("PUT", `/v1/admin/cupones/${id}`, operador, { ...m, escala: [{ desde: 2, mayorista: 1 }] })).statusCode).toBe(200);
+    expect((await req("PUT", `/v1/admin/cupones/${id}`, dueno, { ...m, escala: [{ desde: 2, mayorista: 1 }] })).statusCode).toBe(200);
     const mal = [
       { ...m, codigo: "QAADMM1", escala: [] },
       { ...m, codigo: "QAADMM2", escala: [{ desde: 5, mayorista: 2 }, { desde: 3, mayorista: 1 }] },
@@ -875,18 +875,18 @@ describe("cupones y promociones", () => {
       { ...m, codigo: "QAADMM4", valor: 10 },
       { nombre: "QA adm 10", tipo: "porcentaje", valor: 10, codigo: "QAADMM5", escala: [{ desde: 3, mayorista: 1 }] },
     ];
-    for (const b of mal) expect((await req("POST", "/v1/admin/cupones", operador, b)).statusCode, JSON.stringify(b)).toBe(400);
+    for (const b of mal) expect((await req("POST", "/v1/admin/cupones", dueno, b)).statusCode, JSON.stringify(b)).toBe(400);
   });
   it("lectura no crea; un cupón usado no se borra (se desactiva)", async () => {
     expect((await req("POST", "/v1/admin/cupones", lectura2, { ...base, codigo: "QAADMLEC" })).json().error).toBe("sin_permiso");
-    const id = (await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMUSADO" })).json().id;
+    const id = (await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMUSADO" })).json().id;
     const pedido = await pool.query(
       `INSERT INTO tienda.pedidos (acceso_hash, email, nombre, apellido, telefono, dni, entrega, local_retiro, medio_pago, subtotal, descuento_cupon, descuento, envio, total, estado, cupon_id, cupon_codigo)
        VALUES ('x','qa-adm-cup@test.com','A','B','1','1','retiro','L','local',1000000,100000,0,0,900000,'pagado',$1,'QAADMUSADO') RETURNING id`, [id]);
     expect(pedido.rowCount).toBe(1);
-    expect((await req("DELETE", `/v1/admin/cupones/${id}`, operador)).statusCode).toBe(409);
-    const sinUso = (await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMBORRAR" })).json().id;
-    expect((await req("DELETE", `/v1/admin/cupones/${sinUso}`, operador)).statusCode).toBe(200);
+    expect((await req("DELETE", `/v1/admin/cupones/${id}`, dueno)).statusCode).toBe(409);
+    const sinUso = (await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMBORRAR" })).json().id;
+    expect((await req("DELETE", `/v1/admin/cupones/${sinUso}`, dueno)).statusCode).toBe(200);
   });
 });
 
@@ -1053,7 +1053,7 @@ describe("packs", () => {
     ]) expect((await carrito(malo as never)).statusCode, JSON.stringify(malo)).toBe(400);
   });
   it("no se suma a la rebaja de la prenda: gana el mayor", async () => {
-    const d = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm rebaja remera", porcentaje: 25, alcance: "productos", productoIds: [ids["qa-adm-1"]] });
+    const d = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm rebaja remera", porcentaje: 25, alcance: "productos", productoIds: [ids["qa-adm-1"]] });
     const r = (await carrito([{ sku: "QA-ADM-1-1", cantidad: 1 }, { pack: [{ sku: "QA-ADM-1-1", cantidad: 2 }], cantidad: 1 } as never])).json();
     // Suelta: la rebaja. Pack de 2 (10%): gana la rebaja (25%).
     expect(r.lineas[0]).toMatchObject({ precio: 750_000, precioLista: 1_000_000, pack: null });
@@ -1090,8 +1090,8 @@ describe("liquidación (etapa 9)", () => {
   const lista = async (q: string) => (await app.inject(`/v1/productos?${q}`)).json().productos.map((p: { slug: string }) => p.slug);
   it("un descuento marcado como liquidación pone sus productos en Liquidación (por categoría), con la etiqueta", async () => {
     expect((await app.inject("/v1/config")).json()).toMatchObject({ hayLiquidacion: false, liquidacionEn: [] });
-    const comun = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm rebaja común", porcentaje: 10, alcance: "productos", productoIds: [ids["qa-adm-2"]] });
-    const d = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm liquidación", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"], ids["qa-adm-4"]], liquidacion: true });
+    const comun = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm rebaja común", porcentaje: 10, alcance: "productos", productoIds: [ids["qa-adm-2"]] });
+    const d = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm liquidación", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"], ids["qa-adm-4"]], liquidacion: true });
     expect(d.statusCode, d.body).toBe(201);
     expect(await lista("coleccion=liquidacion")).toEqual(expect.arrayContaining(["qa-adm-3", "qa-adm-4"]));
     expect(await lista("coleccion=liquidacion")).not.toContain("qa-adm-2");
@@ -1109,16 +1109,16 @@ describe("liquidación (etapa 9)", () => {
     expect(await lista("coleccion=liquidacion&categoria=ninos")).toEqual([]);
     await pool.query("UPDATE tienda.variantes SET stock = 5 WHERE producto_id = $1", [ids["qa-adm-4"]]);
     // Vencida o pausada, sale de Liquidación.
-    await req("PUT", `/v1/admin/descuentos/${d.json().id}`, operador, { nombre: "QA adm liquidación", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"], ids["qa-adm-4"]], liquidacion: true, desde: "2020-01-01T00:00:00Z", hasta: "2020-02-01T00:00:00Z" });
+    await req("PUT", `/v1/admin/descuentos/${d.json().id}`, dueno, { nombre: "QA adm liquidación", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"], ids["qa-adm-4"]], liquidacion: true, desde: "2020-01-01T00:00:00Z", hasta: "2020-02-01T00:00:00Z" });
     expect(await lista("coleccion=liquidacion")).not.toContain("qa-adm-3");
     expect((await app.inject("/v1/config")).json().hayLiquidacion).toBe(false);
-    await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, operador);
-    await req("DELETE", `/v1/admin/descuentos/${comun.json().id}`, operador);
+    await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, dueno);
+    await req("DELETE", `/v1/admin/descuentos/${comun.json().id}`, dueno);
   });
   it("por temporada: invierno y verano se separan; sin temporada sale sólo en «toda la liquidación»", async () => {
-    const inv = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm invierno", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"]], liquidacion: true, temporada: "invierno" });
-    const ver = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm verano", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-4"]], liquidacion: true, temporada: "verano" });
-    const sin = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm sin temporada", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-5"]], liquidacion: true });
+    const inv = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm invierno", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"]], liquidacion: true, temporada: "invierno" });
+    const ver = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm verano", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-4"]], liquidacion: true, temporada: "verano" });
+    const sin = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm sin temporada", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-5"]], liquidacion: true });
     expect([inv.statusCode, ver.statusCode, sin.statusCode]).toEqual([201, 201, 201]);
     expect(await lista("coleccion=liquidacion&temporada=invierno")).toEqual(["qa-adm-3"]);
     expect(await lista("coleccion=liquidacion&temporada=verano")).toEqual(["qa-adm-4"]);
@@ -1126,18 +1126,18 @@ describe("liquidación (etapa 9)", () => {
     expect(await lista("coleccion=liquidacion&temporada=invierno&categoria=ninos")).toEqual([]);
     expect((await app.inject("/v1/config")).json().liquidacionTemporadas).toEqual(["invierno", "verano"]);
     // La temporada es sólo de liquidaciones, y sólo invierno o verano.
-    expect((await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm mal", porcentaje: 10, alcance: "todo", temporada: "invierno" })).statusCode).toBe(400);
-    expect((await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm mal", porcentaje: 10, alcance: "todo", liquidacion: true, temporada: "otoño" })).statusCode).toBe(400);
+    expect((await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm mal", porcentaje: 10, alcance: "todo", temporada: "invierno" })).statusCode).toBe(400);
+    expect((await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm mal", porcentaje: 10, alcance: "todo", liquidacion: true, temporada: "otoño" })).statusCode).toBe(400);
     expect((await app.inject("/v1/productos?coleccion=liquidacion&temporada=otono")).statusCode).toBe(400);
-    for (const d of [inv, ver, sin]) await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, operador);
+    for (const d of [inv, ver, sin]) await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, dueno);
     expect((await app.inject("/v1/config")).json().liquidacionTemporadas).toEqual([]);
   });
   it("por categorías (con sus subcategorías) también vale", async () => {
     const mujer = (await pool.query("SELECT id FROM tienda.categorias WHERE slug = 'mujer' AND padre_id IS NULL")).rows[0].id;
-    const d = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm liquidación mujer", porcentaje: 40, alcance: "categorias", categoriaIds: [mujer], liquidacion: true });
+    const d = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm liquidación mujer", porcentaje: 40, alcance: "categorias", categoriaIds: [mujer], liquidacion: true });
     expect(await lista("coleccion=liquidacion&categoria=mujer")).toEqual(expect.arrayContaining(["qa-adm-1", "qa-adm-2", "qa-adm-3", "qa-adm-5"]));
     expect(await lista("coleccion=liquidacion&categoria=ninos")).toEqual([]);
-    await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, operador);
+    await req("DELETE", `/v1/admin/descuentos/${d.json().id}`, dueno);
   });
 });
 
@@ -1497,13 +1497,21 @@ describe("transferencias recibidas (lo que no se pudo asignar solo)", () => {
     expect((await req("GET", "/v1/admin/transferencias?estado=pendiente", operador)).statusCode).toBe(400);
   });
 
-  it("asignar a mano: sólo operador, confirma el pedido, queda auditado y no se repite", async () => {
+  it("asignar a mano: sólo el dueño, confirma el pedido, queda auditado y no se repite", async () => {
     const p = await pedido(1_000_000);
     const id = await recibida("qa-adm-asignar", 1_000_000);
     expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, lectura2, { pedido: p.numero })).json().error).toBe("sin_permiso");
-    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, operador, { pedido: "1234" })).statusCode).toBe(400);
+    // Lo que mueve plata no lo hace un operador: pago manual, transferencias, cupones, descuentos y relámpagos.
+    for (const [m, u, cuerpo] of [
+      ["POST", `/v1/admin/transferencias/${id}/asignar`, { pedido: p.numero }],
+      ["POST", `/v1/admin/pedidos/${p.numero}/pago`, { medio: "local", monto: 1, referencia: "abc" }],
+      ["DELETE", "/v1/admin/cupones/1", undefined], ["DELETE", "/v1/admin/descuentos/1", undefined],
+    ] as const) {
+      expect((await req(m, u, operador, cuerpo)).json().error, u).toBe("sin_permiso");
+    }
+    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, dueno, { pedido: "1234" })).statusCode).toBe(400);
     enviados.length = 0;
-    const r = await req("POST", `/v1/admin/transferencias/${id}/asignar`, operador, { pedido: p.numero.toLowerCase() });
+    const r = await req("POST", `/v1/admin/transferencias/${id}/asignar`, dueno, { pedido: p.numero.toLowerCase() });
     expect(r.statusCode, r.body).toBe(200);
     expect(r.json()).toMatchObject({ estado: "pagado" });
     expect(enviados.some((e) => e.nombre === "cobro")).toBe(true);
@@ -1511,28 +1519,28 @@ describe("transferencias recibidas (lo que no se pudo asignar solo)", () => {
     expect(t).toMatchObject({ estado: "aplicada", pedido_id: p.id, resuelta_por: expect.stringMatching(/^qa-adm/) });
     const aud = await pool.query("SELECT accion FROM tienda.auditoria WHERE entidad = 'transferencia' AND entidad_id = $1", [String(id)]);
     expect(aud.rows.map((x) => x.accion)).toEqual(["asignar_transferencia"]);
-    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, operador, { pedido: p.numero })).json().error).toBe("ya_resuelta");
+    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, dueno, { pedido: p.numero })).json().error).toBe("ya_resuelta");
   });
 
   it("no se asigna a un pedido ya cobrado, ni una que no alcanza (queda sin resolver)", async () => {
     const pagado = await pedido(1_000_000, "pagado");
     const id = await recibida("qa-adm-cobrado", 1_000_000);
-    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, operador, { pedido: pagado.numero })).json().error).toBe("ya_pagado");
+    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, dueno, { pedido: pagado.numero })).json().error).toBe("ya_pagado");
     const p = await pedido(2_000_000);
-    const r = await req("POST", `/v1/admin/transferencias/${id}/asignar`, operador, { pedido: p.numero });
+    const r = await req("POST", `/v1/admin/transferencias/${id}/asignar`, dueno, { pedido: p.numero });
     expect(r.json()).toMatchObject({ error: "no_alcanza" });
     expect((await pool.query("SELECT estado FROM tienda.pedidos WHERE id = $1", [p.id])).rows[0].estado).toBe("esperando_transferencia");
     expect((await pool.query("SELECT estado FROM tienda.transferencias_recibidas WHERE id = $1", [id])).rows[0].estado).toBe("sin_pedido");
-    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, operador, { pedido: "ISU-99999999" })).statusCode).toBe(404);
+    expect((await req("POST", `/v1/admin/transferencias/${id}/asignar`, dueno, { pedido: "ISU-99999999" })).statusCode).toBe(404);
   });
 
   it("descartar (algo que no es una compra): con nota, una sola vez", async () => {
     const id = await recibida("qa-adm-descartar", 50_000);
     expect((await req("POST", `/v1/admin/transferencias/${id}/descartar`, lectura2, {})).json().error).toBe("sin_permiso");
-    expect((await req("POST", `/v1/admin/transferencias/${id}/descartar`, operador, { nota: "Me devolvió un préstamo" })).statusCode).toBe(200);
+    expect((await req("POST", `/v1/admin/transferencias/${id}/descartar`, dueno, { nota: "Me devolvió un préstamo" })).statusCode).toBe(200);
     expect((await pool.query("SELECT estado, nota FROM tienda.transferencias_recibidas WHERE id = $1", [id])).rows[0]).toEqual({ estado: "descartada", nota: "Me devolvió un préstamo" });
-    expect((await req("POST", `/v1/admin/transferencias/${id}/descartar`, operador, {})).statusCode).toBe(404);
-    expect((await req("POST", "/v1/admin/transferencias/99999999/descartar", operador, {})).statusCode).toBe(404);
+    expect((await req("POST", `/v1/admin/transferencias/${id}/descartar`, dueno, {})).statusCode).toBe(404);
+    expect((await req("POST", "/v1/admin/transferencias/99999999/descartar", dueno, {})).statusCode).toBe(404);
   });
 
   it("el ajuste se prende desde Ajustes (sólo el dueño) y con el formato justo", async () => {
@@ -1686,8 +1694,8 @@ describe("eventos de temporada (0032)", () => {
   });
 
   it("descuento, promoción y banner atados a Navidad: nada hasta prenderla, todo junto al prenderla, y todo se va al apagarla", async () => {
-    const d = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm navidad 25", porcentaje: 25, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
-    const c = await req("POST", "/v1/admin/cupones", operador, { automatico: true, nombre: "QA adm promo evento", tipo: "porcentaje", valor: 10 });
+    const d = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm navidad 25", porcentaje: 25, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
+    const c = await req("POST", "/v1/admin/cupones", dueno, { automatico: true, nombre: "QA adm promo evento", tipo: "porcentaje", valor: 10 });
     const b = await req("POST", "/v1/admin/banners", operador, { alt: "QA adm evento", titulo: "QA adm evento", orden: -100 });
     expect([d.statusCode, c.statusCode, b.statusCode], d.body + c.body + b.body).toEqual([201, 201, 200]);
     // Sin atar al evento, el descuento y la promo valen como siempre.
@@ -1744,7 +1752,7 @@ describe("eventos de temporada (0032)", () => {
   });
 
   it("un descuento relámpago o un id que no existe no se pueden atar; y hay un solo evento activo a la vez", async () => {
-    const r = await req("POST", "/v1/admin/relampagos", operador, { nombre: "QA adm relámpago evento", porcentaje: 10, productoIds: [ids["qa-adm-3"]], hasta: en(5) });
+    const r = await req("POST", "/v1/admin/relampagos", dueno, { nombre: "QA adm relámpago evento", porcentaje: 10, productoIds: [ids["qa-adm-3"]], hasta: en(5) });
     expect(r.statusCode, r.body).toBe(201);
     expect((await req("PUT", "/v1/admin/eventos/navidad/vinculos", operador, { descuentos: [r.json().id] })).statusCode).toBe(400);
     expect((await req("PUT", "/v1/admin/eventos/navidad/vinculos", operador, { cupones: [2_000_000_000] })).statusCode).toBe(400);
@@ -1768,13 +1776,13 @@ describe("eventos de temporada (0032)", () => {
     expect((await req("GET", "/v1/admin/eventos", operador)).json().eventos.find((e: { clave: string }) => e.clave === "navidad").descuentoMax).toBe(25);
 
     // El tope lo hace cumplir la base: ni atando uno de 30 %, ni subiéndole el % a uno ya atado.
-    const alto = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm navidad 30", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
+    const alto = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm navidad 30", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
     const v = await vincular([alto.json().id]);
     expect([v.statusCode, v.json().error]).toEqual([400, "tope_evento"]);
-    await req("DELETE", `/v1/admin/descuentos/${alto.json().id}`, operador);   // sin atar, el de 30 % valdría siempre
-    const bien = await req("POST", "/v1/admin/descuentos", operador, { nombre: "QA adm navidad 25", porcentaje: 25, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
+    await req("DELETE", `/v1/admin/descuentos/${alto.json().id}`, dueno);   // sin atar, el de 30 % valdría siempre
+    const bien = await req("POST", "/v1/admin/descuentos", dueno, { nombre: "QA adm navidad 25", porcentaje: 25, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
     expect((await vincular([bien.json().id])).statusCode).toBe(200);
-    const sube = await req("PUT", `/v1/admin/descuentos/${bien.json().id}`, operador, { nombre: "QA adm navidad 25", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
+    const sube = await req("PUT", `/v1/admin/descuentos/${bien.json().id}`, dueno, { nombre: "QA adm navidad 25", porcentaje: 30, alcance: "productos", productoIds: [ids["qa-adm-3"]] });
     expect([sube.statusCode, sube.json().error]).toEqual([400, "tope_evento"]);
 
     // Con el evento apagado, las promos de Navidad (cargadas por la migración) no existen para el cliente.
@@ -1987,10 +1995,10 @@ describe("cupones visibles en la tienda (0038)", () => {
   const base = { automatico: false, tipo: "porcentaje", valor: 15 };
   it("sólo se muestra lo que el dueño marcó como visible (nunca un código secreto ni un cupón de la ruleta)", async () => {
     await pool.query("DELETE FROM tienda.cupones WHERE nombre LIKE 'QA adm%'");
-    const vis = await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMVIS", nombre: "QA adm visible", visible: true, descripcion: "Para tu primera compra", minimo: 1_000_000 });
-    const sec = await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMSEC", nombre: "QA adm secreto" });
-    const vencido = await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMVEN", nombre: "QA adm vencido", visible: true, desde: "2020-01-01T00:00:00Z", hasta: "2020-01-02T00:00:00Z" });
-    const auto = await req("POST", "/v1/admin/cupones", operador, { automatico: true, tipo: "porcentaje", valor: 5, nombre: "QA adm promo auto", minimo: 5_000_000 });
+    const vis = await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMVIS", nombre: "QA adm visible", visible: true, descripcion: "Para tu primera compra", minimo: 1_000_000 });
+    const sec = await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMSEC", nombre: "QA adm secreto" });
+    const vencido = await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMVEN", nombre: "QA adm vencido", visible: true, desde: "2020-01-01T00:00:00Z", hasta: "2020-01-02T00:00:00Z" });
+    const auto = await req("POST", "/v1/admin/cupones", dueno, { automatico: true, tipo: "porcentaje", valor: 5, nombre: "QA adm promo auto", minimo: 5_000_000 });
     expect([vis.statusCode, sec.statusCode, vencido.statusCode, auto.statusCode]).toEqual([201, 201, 201, 201]);
     const p = await publico();
     expect(p.cupones.map((c: { codigo: string }) => c.codigo)).toEqual(["QAADMVIS"]);
@@ -2007,12 +2015,12 @@ describe("cupones visibles en la tienda (0038)", () => {
   });
 
   it("«visible» es sólo para cupones con código: una promo automática lo rechaza; se puede volver a ocultar", async () => {
-    const mal = await req("POST", "/v1/admin/cupones", operador, { automatico: true, tipo: "porcentaje", valor: 5, nombre: "QA adm mal", visible: true });
+    const mal = await req("POST", "/v1/admin/cupones", dueno, { automatico: true, tipo: "porcentaje", valor: 5, nombre: "QA adm mal", visible: true });
     expect(mal.statusCode).toBe(400);
     const lista = (await req("GET", "/v1/admin/cupones", operador)).json().cupones as Array<{ id: number; codigo: string | null; visible: boolean }>;
     const vis = lista.find((c) => c.codigo === "QAADMVIS")!;
     expect(vis.visible).toBe(true);
-    const ocultar = await req("PUT", `/v1/admin/cupones/${vis.id}`, operador, { ...base, codigo: "QAADMVIS", nombre: "QA adm visible", visible: false });
+    const ocultar = await req("PUT", `/v1/admin/cupones/${vis.id}`, dueno, { ...base, codigo: "QAADMVIS", nombre: "QA adm visible", visible: false });
     expect(ocultar.statusCode, ocultar.body).toBe(200);
     expect((await publico()).cupones).toEqual([]);
     // Sólo un operador cambia lo que se muestra.
@@ -2030,9 +2038,9 @@ describe("cupones visibles en la tienda (0038)", () => {
 
   it("«Cupones disponibles» del carrito: cada cupón evaluado contra ese carrito (ahorra $X o te faltan $Y), y sólo con los cupones de quien pregunta", async () => {
     await pool.query("DELETE FROM tienda.cupones WHERE nombre LIKE 'QA adm%'");
-    await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMV10", nombre: "QA adm diez", valor: 10, visible: true });
-    await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMV20", nombre: "QA adm veinte", valor: 20, visible: true, minimo: 6_000_000 });
-    await req("POST", "/v1/admin/cupones", operador, { ...base, codigo: "QAADMSE2", nombre: "QA adm secreto 2", valor: 50 });
+    await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMV10", nombre: "QA adm diez", valor: 10, visible: true });
+    await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMV20", nombre: "QA adm veinte", valor: 20, visible: true, minimo: 6_000_000 });
+    await req("POST", "/v1/admin/cupones", dueno, { ...base, codigo: "QAADMSE2", nombre: "QA adm secreto 2", valor: 50 });
     const dosJoggers = [{ sku: "QA-ADM-2-1", cantidad: 1 }, { sku: "QA-ADM-2-2", cantidad: 1 }];   // 2 × $20.000
     const evaluar = (payload: unknown, token?: string, ip = "10.5.5.5") =>
       app.inject({ method: "POST", url: "/v1/cupones/evaluar", headers: { "x-isu-interno": INTERNO, "x-isu-ip": ip, ...(token ? { "x-isu-sesion": token } : {}) }, payload: payload as object });

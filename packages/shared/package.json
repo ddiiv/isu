@@ -5,8 +5,14 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
-    "./puro": { "types": "./dist/puro.d.ts", "default": "./dist/puro.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./puro": {
+      "types": "./dist/puro.d.ts",
+      "default": "./dist/puro.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
@@ -14,7 +20,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "vitest": "^5.0.2"

@@ -12,7 +12,7 @@ import { ErrorHttp } from "../../lib/errores.js";
 import { frenar } from "../../lib/frenos.js";
 import { exigirTiendaAbierta } from "../../lib/tienda.js";
 import { esInterno, ipDe } from "../../lib/cliente.js";
-import { iguales, tokenNuevo } from "../../lib/cripto.js";
+import { iguales, sha256, tokenNuevo } from "../../lib/cripto.js";
 import { firmaValida, type MercadoPago } from "../../lib/mercadopago.js";
 import type { Colas } from "../../lib/colas.js";
 import { sesionDe } from "../cuentas/rutas.js";
@@ -251,12 +251,19 @@ export async function rutasPedidos(app: FastifyInstance, deps: DepsRutasPedidos)
     const codigo = `ARR-${tokenNuevo(6).replace(/[^A-Za-z0-9]/g, "").slice(0, 6).toUpperCase().padEnd(6, "X")}`;
     const { rows } = await deps.pool.query("SELECT * FROM tienda.pedidos WHERE numero = $1 AND email = $2", [b.numero, b.email]);
     const p = rows[0];
+    /*
+     * Número y email no prueban que el pedido sea de quien escribe (los números son correlativos y un email no es
+     * secreto): sin la sesión de su cuenta o el enlace del pedido, el trámite queda registrado y lo resuelve una
+     * persona (la Res. 424/2020 pide recibirlo sin registrarse, no cancelar en el acto). Con prueba, se cancela ya.
+     */
+    const q = await quien(req);
+    const esSuyo = Boolean(p && ((q.clienteId !== null && p.cliente_id === q.clienteId) || (q.acceso !== null && sha256(q.acceso) === p.acceso_hash)));
     let resultado = "a_revisar";
     let mensaje = `Recibimos tu pedido de arrepentimiento. Tu código de trámite es ${codigo}. Te contactamos dentro de las 24 horas hábiles.`;
-    if (p && (ESTADOS_PENDIENTES as readonly string[]).includes(p.estado)) {
+    if (esSuyo && (ESTADOS_PENDIENTES as readonly string[]).includes(p.estado)) {
       const c = await servicio.liberar(p, "cancelado", `Arrepentimiento ${codigo}`, "cliente").catch(() => null);
       if (c) { resultado = "cancelado"; mensaje = `Tu pedido ${b.numero} quedó cancelado. Código de trámite: ${codigo}. No se te va a cobrar.`; }
-    } else if (p && p.estado === "pagado" && await servicio.sigueEnDeposito(p.numero).catch(() => false)) {
+    } else if (esSuyo && p.estado === "pagado" && await servicio.sigueEnDeposito(p.numero).catch(() => false)) {
       // Cobrado pero todavía en el depósito: se cancela ya y se devuelve el dinero. Si ya salió, lo resuelve una persona (devolución).
       const c = await servicio.liberar(p, "cancelado", `Arrepentimiento ${codigo}: devolver el dinero`, "cliente").catch(() => null);
       if (c) { resultado = "cancelado_reembolso"; mensaje = `Tu pedido ${b.numero} quedó cancelado y te vamos a devolver el dinero por el mismo medio de pago. Código de trámite: ${codigo}.`; }

@@ -52,7 +52,7 @@ export async function rutasCuponesAdmin(app: FastifyInstance, deps: { pool: pg.P
   });
 
   api.post("/v1/admin/cupones", { schema: { body: CuponEntrada } }, async (req, reply) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno"); // cupones: sólo el dueño (2026-11-30)
     const { rows } = await pool.query<{ id: number }>(
       `INSERT INTO tienda.cupones (codigo, nombre, automatico, tipo, valor, alcance, categoria_ids, producto_ids, escala, max_mayorista, sobre_rebajas, minimo, tope, desde, hasta,
                                    usos_max, usos_por_cliente, activo, acumula, visible, descripcion, creado_por)
@@ -63,7 +63,7 @@ export async function rutasCuponesAdmin(app: FastifyInstance, deps: { pool: pg.P
   });
 
   api.put("/v1/admin/cupones/:id", { schema: { params: z.object({ id: Id }), body: CuponEntrada } }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno"); // cupones: sólo el dueño (2026-11-30)
     const r = await pool.query(
       `UPDATE tienda.cupones SET codigo=$2, nombre=$3, automatico=$4, tipo=$5, valor=$6, alcance=$7, categoria_ids=$8, producto_ids=$9, escala=$10, max_mayorista=$11,
               sobre_rebajas=$12, minimo=$13, tope=$14, desde=$15, hasta=$16, usos_max=$17, usos_por_cliente=$18, activo=$19, acumula=$20, visible=$21, descripcion=$22, actualizado_en=now()
@@ -74,7 +74,7 @@ export async function rutasCuponesAdmin(app: FastifyInstance, deps: { pool: pg.P
   });
 
   api.delete("/v1/admin/cupones/:id", { schema: { params: z.object({ id: Id }) } }, async (req) => {
-    const a = await exigir(pool, req, "operador");
+    const a = await exigir(pool, req, "dueno"); // cupones: sólo el dueño (2026-11-30)
     const usado = await pool.query("SELECT 1 FROM tienda.pedidos WHERE cupon_id = $1 LIMIT 1", [req.params.id]);
     if (usado.rowCount) throw new ErrorHttp(409, "usado", "Este cupón ya se usó en pedidos: desactivalo en vez de borrarlo (así queda el registro).");
     const r = await pool.query("DELETE FROM tienda.cupones WHERE id = $1 AND cliente_id IS NULL", [req.params.id]);

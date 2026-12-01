@@ -9,13 +9,15 @@ import { ErrorHttp } from "./errores.js";
  * Cuenta en Redis (vale entre réplicas). Si Redis no responde, deja pasar:
  * el bloqueo por cuenta en la base sigue protegiendo el ingreso.
  */
-export async function frenar(redis: Redis, nombre: string, clave: string, max: number, ventanaSeg: number) {
+export async function frenar(redis: Redis, nombre: string, clave: string, max: number, ventanaSeg: number, o: { fallaCerrado?: boolean } = {}) {
   const k = `isu:freno:${nombre}:${clave}`;
   let n: number;
   try {
     n = await redis.incr(k);
     if (n === 1) await redis.expire(k, ventanaSeg);
   } catch {
+    // Sin Redis no se puede contar. Lo común sigue andando; lo que se adivina por fuerza bruta (el código de 6 dígitos) no.
+    if (o.fallaCerrado) throw new ErrorHttp(503, "no_disponible", "No se puede verificar en este momento. Probá en unos minutos.");
     return;
   }
   if (n > max) {

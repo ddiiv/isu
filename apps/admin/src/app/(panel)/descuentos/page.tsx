@@ -18,7 +18,8 @@ const deLocal = (v: string) => (v ? new Date(v).toISOString() : null);
 
 export default function Descuentos() {
   const yo = useYo();
-  const operador = puede(yo, "operador");
+  // Mueven plata (precios, cupones, pagos): sólo el dueño (2026-11-30).
+  const operador = puede(yo, "dueno");
   const { datos, error, recargar } = useDatos<{ descuentos: Descuento[] }>("descuentos");
   const { datos: cats } = useDatos<{ categorias: Categoria[] }>("categorias");
   const [f, setF] = useState<Descuento | null>(null);

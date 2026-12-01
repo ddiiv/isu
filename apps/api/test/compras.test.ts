@@ -360,6 +360,16 @@ describe("pedidos", () => {
     expect((await get("/v1/pedidos/ISU-999999")).statusCode).toBe(404);
   });
 
+  it("quien se registró con el email de otro no ve las compras de invitado de esa persona (pre-hijack)", async () => {
+    const t = (await post("/v1/cuenta/registro", { email: "qa-compra-hijack@test.com", contrasena: "clave-segura-1", nombre: "Malo", apellido: "Te" })).json().token;
+    const { numero, acceso } = (await post("/v1/pedidos", pedido("hijack"))).json();
+    expect((await get("/v1/cuenta", { "x-isu-sesion": t })).json().pedidos).toHaveLength(0);
+    expect((await get(`/v1/pedidos/${numero}`, { "x-isu-sesion": t })).statusCode).toBe(404);
+    expect((await get(`/v1/pedidos/${numero}`, { "x-isu-acceso": acceso })).statusCode).toBe(200);
+    // Y los datos de la compra (DNI, teléfono) no se copian a esa cuenta.
+    expect((await pool.query("SELECT dni FROM tienda.clientes WHERE email = 'qa-compra-hijack@test.com'")).rows[0].dni).toBeNull();
+  });
+
   it("con sesión, el pedido queda en su cuenta", async () => {
     const t = (await post("/v1/cuenta/registro", { email: "qa-compra-cuenta@test.com", contrasena: "clave-segura-1", nombre: "Cata", apellido: "Us" })).json().token;
     const { numero } = (await post("/v1/pedidos", { ...pedido("cuenta") }, { "x-isu-sesion": t })).json();
@@ -591,10 +601,18 @@ describe("comprobante de transferencia", () => {
 });
 
 describe("botón de arrepentimiento", () => {
-  it("pedido sin pagar: se cancela solo y se devuelve lo apartado", async () => {
+  it("número y email sin la sesión ni el enlace del pedido: queda registrado para revisar, no cancela", async () => {
+    await cargarCatalogo();
+    const r = (await post("/v1/pedidos", pedido("arr3"))).json();
+    const a = await post("/v1/arrepentimiento", { numero: r.numero, email: "qa-compra-arr3@test.com", nombre: "Ana" });
+    expect(a.statusCode).toBe(201);
+    expect(a.json().mensaje).not.toMatch(/cancelado/);
+    expect(stocker.pedidos.get(r.numero)?.estado).toBe("aceptado");
+  });
+  it("pedido sin pagar, con el enlace del pedido: se cancela solo y se devuelve lo apartado", async () => {
     await cargarCatalogo();
     const r = (await post("/v1/pedidos", pedido("arr"))).json();
-    const a = await post("/v1/arrepentimiento", { numero: r.numero, email: "qa-compra-arr@test.com", nombre: "Ana" });
+    const a = await post("/v1/arrepentimiento", { numero: r.numero, email: "qa-compra-arr@test.com", nombre: "Ana" }, { "x-isu-acceso": r.acceso });
     expect(a.statusCode).toBe(201);
     expect(a.json().codigo).toMatch(/^ARR-[A-Z0-9]{6}$/);
     expect(a.json().mensaje).toMatch(/quedó cancelado/);

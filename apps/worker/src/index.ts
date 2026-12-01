@@ -14,6 +14,7 @@ import { almacenDeFotos } from "@isu/almacen";
 import { crearEnvios } from "./envios/envios.js";
 import { cargarPedido } from "./correo/pedido.js";
 import { crearConversiones } from "./meta/conversiones.js";
+import { crearCompraGa } from "./ga/compra.js";
 import { pdfPedido } from "./correo/pdf.js";
 
 /*
@@ -47,6 +48,12 @@ const env = z.object({
   META_CAPI_TEST_CODE: z.string().regex(/^[A-Za-z0-9]{4,20}$/).optional(),
   META_API_VERSION: z.string().regex(/^v\d{1,3}\.\d$/).default("v22.0"),
   META_GRAPH_URL: z.string().url().default("https://graph.facebook.com"),
+  // Google Analytics desde el servidor: el ID de medición (G-…, el mismo de la web) y un secreto de Measurement Protocol
+  // (GA → Administrar → Flujos de datos → la web → Secretos de la API de Measurement Protocol).
+  GA_ID: z.string().regex(/^G-[A-Z0-9]{4,}$/).optional(),
+  NEXT_PUBLIC_GA_ID: z.string().optional(),
+  GA_API_SECRET: z.string().min(10).max(100).optional(),
+  GA_URL: z.string().url().default("https://www.google-analytics.com"),
   // Cada venta pagada va al grupo de WhatsApp de los empleados, por el portal mayorista (POST /api/avisos/grupo).
   // La clave es la AVISOS_TOKEN del portal; sin ella no se avisa al grupo.
   PORTAL_AVISOS_URL: z.string().url().default("https://isumayoristapedidos-production.up.railway.app"),
@@ -154,6 +161,10 @@ const procesar = crearProcesar(deps, {
   conversiones: env.META_PIXEL_ID && env.META_CAPI_TOKEN && env.SITIO_URL
     ? crearConversiones({ pool, sitio: env.SITIO_URL, meta: { pixelId: env.META_PIXEL_ID, token: env.META_CAPI_TOKEN, version: env.META_API_VERSION, url: env.META_GRAPH_URL, codigoDePrueba: env.META_CAPI_TEST_CODE } })
     : undefined,
+  compraGa: (() => {
+    const medicionId = env.GA_ID ?? (/^G-[A-Z0-9]{4,}$/.test(env.NEXT_PUBLIC_GA_ID ?? "") ? env.NEXT_PUBLIC_GA_ID : undefined);
+    return medicionId && env.GA_API_SECRET ? crearCompraGa({ pool, ga: { medicionId, apiSecret: env.GA_API_SECRET, url: env.GA_URL } }) : undefined;
+  })(),
   pdfPedido: async (numero) => { const p = await cargarPedido(pool, numero); return p ? pdfPedido(p) : null; },
 });
 

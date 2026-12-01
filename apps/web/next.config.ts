@@ -18,7 +18,9 @@ try { process.loadEnvFile(path.join(import.meta.dirname, "../../.env")); } catch
  * es que React escapa todo y el único HTML crudo es el JSON-LD, que se
  * serializa escapando "<".
  */
-const GA = ["https://www.googletagmanager.com", "https://www.google-analytics.com", "https://*.google-analytics.com", "https://*.analytics.google.com"];
+// "*.analytics.google.com" no incluye analytics.google.com a secas, y GA4 manda también a www.google.com/g/collect (sólo esa ruta).
+const GA = ["https://www.googletagmanager.com", "https://www.google-analytics.com", "https://*.google-analytics.com", "https://analytics.google.com", "https://*.analytics.google.com"];
+const GA_ENVIO = ["https://www.google.com/g/collect"];
 // Pixel de Meta y Clarity: sólo se abren esos sitios si hay ID configurado (misma validación que idMeta / idClarity de @isu/shared).
 const META = /^\d{8,20}$/.test(process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "") ? ["https://connect.facebook.net", "https://www.facebook.com"] : [];
 const CLARITY = /^[a-z0-9]{8,12}$/.test(process.env.NEXT_PUBLIC_CLARITY_ID ?? "") ? ["https://www.clarity.ms", "https://*.clarity.ms", "https://c.bing.com"] : [];
@@ -35,7 +37,7 @@ const csp = [
   // Los videos de producto salen del mismo lugar que las fotos.
   `media-src 'self' ${FUENTES_IMAGENES.join(" ")}`,
   "font-src 'self'",
-  `connect-src 'self' ${[...GA, ...META, ...CLARITY].join(" ")} ${process.env.NEXT_PUBLIC_API_URL ?? ""}`,
+  `connect-src 'self' ${[...GA, ...GA_ENVIO, ...META, ...CLARITY].join(" ")} ${process.env.NEXT_PUBLIC_API_URL ?? ""}`,
   "frame-src 'none'",
   "object-src 'none'",
   "base-uri 'self'",
