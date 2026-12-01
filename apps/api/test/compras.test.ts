@@ -529,6 +529,21 @@ describe("Mercado Pago: aviso de pago", () => {
     expect(mails("pago_confirmado")).toHaveLength(1);
   });
 
+  it("contracargo: un pago ya acreditado que vuelve «refunded» frena el despacho y deja el pedido en revisión", async () => {
+    await cargarCatalogo();
+    const r = (await post("/v1/pedidos", pedido("cc", { medioPago: "mercadopago", items: [{ sku: "QA-C-M", cantidad: 1 }] }))).json();
+    // 1) se paga
+    mp.pagos.set("7001", { id: 7001, status: "approved", external_reference: r.numero, transaction_amount: 10000, currency_id: "ARS" });
+    await post("/v1/pagos/mercadopago/aviso?type=payment&data.id=7001", {}, firmar("7001"));
+    expect((await pool.query("SELECT estado FROM tienda.pedidos WHERE numero = $1", [r.numero])).rows[0].estado).toBe("pagado");
+    // 2) Mercado Pago lo informa devuelto: frena el despacho y queda en revisión
+    mp.pagos.set("7001", { id: 7001, status: "refunded", external_reference: r.numero, transaction_amount: 10000, currency_id: "ARS" });
+    expect((await post("/v1/pagos/mercadopago/aviso?type=payment&data.id=7001", {}, firmar("7001", "req-cc"))).statusCode).toBe(200);
+    expect((await pool.query("SELECT estado FROM tienda.pedidos WHERE numero = $1", [r.numero])).rows[0].estado).toBe("contracargo");
+    expect(stocker.pedidos.get(r.numero)?.estado).toBe("cancelado");
+    expect((await pool.query("SELECT estado FROM tienda.pagos WHERE externo = '7001'")).rows[0].estado).toBe("revertido");
+  });
+
   it("si el aviso no llega, ver el pedido le pregunta a Mercado Pago", async () => {
     await cargarCatalogo();
     const r = (await post("/v1/pedidos", pedido("sinaviso", { medioPago: "mercadopago", items: [{ sku: "QA-C-M", cantidad: 1 }] }))).json();
