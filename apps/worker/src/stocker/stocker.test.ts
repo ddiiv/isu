@@ -350,6 +350,18 @@ describe("cliente de Stocker", () => {
     expect(vistos.at(-1)?.url).toBe("/api/integraciones/tienda/stock?skus=A-1%2CB%2C2");
     await expect(cli().stock(Array.from({ length: 201 }, (_, i) => `S${i}`))).rejects.toThrow(RangeError);
   });
+  it("stock: con 200 SKU largos parte el pedido para no pasar el largo de URL de Stocker", async () => {
+    const skus = Array.from({ length: 200 }, (_, i) => `ISUQUIPANNEG2XL-${i}`);
+    respuesta = { status: 200, cuerpo: { generadoEn: ahora(), stock: { [skus[0]!]: 1 }, desconocidos: [] } };
+    const antes = vistos.length;
+    const s = await cli().stock(skus);
+    const pedidos = vistos.slice(antes).map((v) => v.url);
+    expect(pedidos.length).toBeGreaterThan(1);
+    expect(Math.max(...pedidos.map((u) => u.length))).toBeLessThan(2048);
+    const pedidosSkus = pedidos.flatMap((u) => new URLSearchParams(u.split("?")[1]).get("skus")!.split(","));
+    expect(pedidosSkus).toEqual(skus);
+    expect(s.stock[skus[0]!]).toBe(1);
+  });
 
   // ── Pedidos: contrato v1 de Stocker v3.39 (tanda 2) ──
   const nuevo = {

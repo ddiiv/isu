@@ -121,6 +121,8 @@ export const StockStocker = z.object({
 export type StockStocker = z.output<typeof StockStocker>;
 
 export const MAX_SKUS_POR_PEDIDO = 200;
+/** Largo máximo de la query de GET /stock (Stocker corta la URL entera en 2048). */
+const MAX_QUERY_STOCK = 1700;
 
 export class ErrorStocker extends Error {
   constructor(mensaje: string, public status: number | null = null, public codigo: string | null = null) { super(mensaje); }
@@ -325,10 +327,25 @@ export function crearClienteStocker({ url, token }: { url: string; token: string
     },
     async stock(skus) {
       if (skus.length > MAX_SKUS_POR_PEDIDO) throw new RangeError(`Como mucho ${MAX_SKUS_POR_PEDIDO} SKU por pedido`);
-      const q = new URLSearchParams({ skus: skus.join(",") });
-      const r = StockStocker.safeParse((await pedir(`/stock?${q}`, 15_000)).cuerpo);
-      if (!r.success) throw new ErrorStocker("Stock de Stocker con formato inesperado");
-      return r.data;
+      // Stocker corta las URL de más de 2048 caracteres (400 "URL desmedida"): con SKU largos, 200 no entran en una.
+      const tandas: string[][] = [];
+      for (const sku of skus) {
+        const ultima = tandas.at(-1);
+        if (ultima && new URLSearchParams({ skus: [...ultima, sku].join(",") }).toString().length <= MAX_QUERY_STOCK) ultima.push(sku);
+        else tandas.push([sku]);
+      }
+      let junto = null as StockStocker | null;
+      for (const tanda of tandas.length ? tandas : [[]]) {
+        const r = StockStocker.safeParse((await pedir(`/stock?${new URLSearchParams({ skus: tanda.join(",") })}`, 15_000)).cuerpo);
+        if (!r.success) throw new ErrorStocker("Stock de Stocker con formato inesperado");
+        junto = !junto ? r.data : {
+          stock: { ...junto.stock, ...r.data.stock },
+          desconocidos: [...junto.desconocidos, ...r.data.desconocidos],
+          // La foto más vieja de las tandas: así una actualización posterior nunca queda pisada por esta.
+          generado: r.data.generado < junto.generado ? r.data.generado : junto.generado,
+        };
+      }
+      return junto!;
     },
     async crearPedido(p) {
       const datos = sinNulos({
