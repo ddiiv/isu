@@ -114,6 +114,32 @@ export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdm
   const urlDe = (t: string, s: string | null) => (s ? deps.transportes.adaptadores[t as TransporteTienda]?.urlSeguimiento(s) ?? null : null);
 
   /*
+   * Diagnóstico temporal (admin): con qué identificador contesta /shipping/tracking de MiCorreo.
+   * Prueba el rótulo, el número de pedido y el extOrderId del envío, más los que se pasen por ?ids=a,b.
+   * Abrir logueado en el admin: /api/a/envios/ISU-1010/diagnostico-correo?ids=HC-568800590-AR
+   */
+  api.get("/v1/admin/envios/:numero/diagnostico-correo", {
+    schema: { params: z.object({ numero: z.string().trim() }).strict(), querystring: z.object({ ids: z.string().trim().max(400).optional() }).strict() },
+  }, async (req) => {
+    const a = await exigir(pool, req);
+    const ca = deps.transportes.adaptadores.correo_argentino;
+    if (!ca) throw new ErrorHttp(404, "sin_correo", "No hay Correo Argentino configurado.");
+    const { rows } = await pool.query<{ seguimiento: string | null; externo_id: string | null }>(
+      `SELECT e.seguimiento, e.externo_id FROM tienda.envios e JOIN tienda.pedidos p ON p.id = e.pedido_id
+        WHERE p.numero = $1 AND e.activo AND e.transporte = 'correo_argentino' LIMIT 1`, [req.params.numero]);
+    const e = rows[0];
+    if (!e) throw new ErrorHttp(404, "no_encontrado", "No hay envío de Correo para ese pedido.");
+    const extra = (req.query.ids ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+    const ids = [...new Set([e.seguimiento, req.params.numero, e.externo_id, ...extra].filter((x): x is string => !!x))];
+    const resultados = await Promise.all(ids.map(async (id) => {
+      try { const ev = await ca.seguimiento({ seguimiento: id, externoId: null }); return { id, ok: true, eventos: ev.length, ultimo: ev.at(-1)?.descripcion ?? null }; }
+      catch (err) { return { id, ok: false, error: err instanceof Error ? err.message : String(err) }; }
+    }));
+    await auditar(pool, a, "diagnostico_correo", "envio", null, { numero: req.params.numero, ids }, ip(req));
+    return { pedido: req.params.numero, rotulo: e.seguimiento, externoId: e.externo_id, resultados };
+  });
+
+  /*
    * Preparar: por cada pedido, crear el envío en el transporte y guardar la
    * etiqueta. De a uno (los transportes no quieren ráfagas) y con un candado
    * por pedido: un doble clic no crea dos envíos (y dos cobros) en Andreani.

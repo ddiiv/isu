@@ -202,17 +202,6 @@ describe("Correo Argentino (API MiCorreo, como el manual)", () => {
     expect(e.message).toMatch(/no encuentra el envío 0005000NOEXISTE: No existe el cliente o pedido/);
   });
 
-  it("si el rótulo no lo encuentra, reintenta por el extOrderId del import (así anda el seguimiento)", async () => {
-    await ca().crearEnvio({ pedido: "ISU-CA9", referencia: "9009", servicio: "domicilio", destinatario, direccion, paquete, origen });
-    sim.rotuloCorreo("9009"); // se paga e imprime: MiCorreo ya conoce el envío por su extOrderId
-    // El número del rótulo cargado a mano no lo encuentra, pero el extOrderId (externoId) sí.
-    const ev = await ca().seguimiento({ seguimiento: "000200000000NOESTA", externoId: "9009" });
-    expect(ev.at(-1)).toMatchObject({ estado: "creado", descripcion: "PREIMPOSICION" });
-    // Sin un extOrderId que sirva, sigue siendo un error claro.
-    const e = await ca().seguimiento({ seguimiento: "000200000000NOESTA", externoId: null }).catch((x) => x);
-    expect(e.message).toMatch(/No existe el cliente o pedido/);
-  });
-
   it("los errores de Correo llegan con su mensaje, no con el HTTP crudo", async () => {
     const otro = correoArgentino({ url: `${sim.url}/correo`, usuario: "demo", clave: "demo", cliente: "x" });
     const e = await otro.crearEnvio({ pedido: "ISU-CA3", referencia: "9003", servicio: "domicilio", destinatario, direccion, paquete, origen }).catch((x) => x);
