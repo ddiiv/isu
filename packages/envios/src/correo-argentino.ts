@@ -213,16 +213,22 @@ export function correoArgentino(c: ConfigCorreo): Adaptador & { cliente: (email:
 
     async seguimiento(envio) {
       if (!envio.seguimiento) return [];
-      // El tracking es por cliente: sin customerId MiCorreo responde «No existe el cliente o pedido», como el resto de las llamadas.
-      const q = new URLSearchParams({ customerId: c.cliente, shippingId: envio.seguimiento });
-      const pedirlo = async () => pedirGetConCuerpo<unknown>(T, `${base}/shipping/tracking?${q}`, { customerId: c.cliente, shippingId: envio.seguimiento }, { authorization: `Bearer ${await sesion.token()}` });
-      let r: unknown;
-      try { r = await pedirlo(); } catch (e) {
-        if (e instanceof ErrorTransporte && e.status === 401) { sesion.olvidar(); r = await pedirlo().catch(conMensaje); } else conMensaje(e);
-      }
-      const x = r as Json | Json[] | null;
+      // El tracking acepta como shippingId el número del rótulo o el extOrderId del import. El rótulo no
+      // siempre lo encuentra («No existe el cliente o pedido»); ahí se reintenta por el extOrderId (externoId),
+      // que MiCorreo sí conoce porque es el id con que importamos el envío.
+      const consultar = async (shippingId: string): Promise<Json | Json[] | null> => {
+        const q = new URLSearchParams({ shippingId });
+        const pedirlo = async () => pedirGetConCuerpo<Json | Json[] | null>(T, `${base}/shipping/tracking?${q}`, { shippingId }, { authorization: `Bearer ${await sesion.token()}` });
+        try { return await pedirlo(); } catch (e) {
+          if (e instanceof ErrorTransporte && e.status === 401) { sesion.olvidar(); return pedirlo().catch(conMensaje); }
+          return conMensaje(e);
+        }
+      };
       // { date, error: "No existe el cliente o pedido", code: "0" }
-      if (x && !Array.isArray(x) && texto(x.error)) throw new ErrorTransporte(T, `MiCorreo no encuentra el envío ${envio.seguimiento}: ${texto(x.error)}`, 404, false);
+      const noExiste = (y: Json | Json[] | null) => !!y && !Array.isArray(y) && !!texto((y as Json).error);
+      let x = await consultar(envio.seguimiento);
+      if (noExiste(x) && envio.externoId && envio.externoId !== envio.seguimiento) x = await consultar(envio.externoId);
+      if (noExiste(x)) throw new ErrorTransporte(T, `MiCorreo no encuentra el envío ${envio.seguimiento}: ${texto((x as Json).error)}`, 404, false);
       // MiCorreo los manda del más nuevo al más viejo y con la hora al minuto: se dan vuelta (así, dos en
       // el mismo minuto quedan en el orden en que pasaron) y se ordenan del más viejo al más nuevo.
       const eventos = (Array.isArray(x) ? x : [x]).flatMap((y) => (Array.isArray(y?.events) ? y.events as Json[] : [])).reverse();

@@ -217,11 +217,11 @@ export async function levantarSimulador(puerto = 0, host = "127.0.0.1"): Promise
         }
         if (p === "/correo/shipping/tracking" && req.method === "GET") {
           const id = String(body.shippingId ?? u.searchParams.get("shippingId") ?? "");
-          const cliente = String(body.customerId ?? u.searchParams.get("customerId") ?? "");
           if (!id) return errCorreo(400, "shippingId requerido");
-          const e = envios.get(id);
-          // El tracking es por cliente: sin customerId (o de otro cliente) el envío «no existe».
-          if (!clienteOk(cliente) || !e) return json(200, { date: new Date().toISOString(), error: "No existe el cliente o pedido", code: "0" });
+          // Se encuentra por el número del rótulo o por el extOrderId del import (lo que MiCorreo conoce).
+          const porCliente = correo.get(id);
+          const e = envios.get(id) ?? (porCliente?.seguimiento ? envios.get(porCliente.seguimiento) : undefined);
+          if (!e) return json(200, { date: new Date().toISOString(), error: "No existe el cliente o pedido", code: "0" });
           const f = (d: Date) => { const a = new Date(d.getTime() - 3 * 3600_000); return `${String(a.getUTCDate()).padStart(2, "0")}-${String(a.getUTCMonth() + 1).padStart(2, "0")}-${a.getUTCFullYear()} ${String(a.getUTCHours()).padStart(2, "0")}:${String(a.getUTCMinutes()).padStart(2, "0")}`; };
           return json(200, [{ id: String(seq.n), productId: "CP", trackingNumber: e.seguimiento, events: [...e.eventos].reverse().map((ev) => ({ event: ev.texto, date: f(ev.fecha), branch: "CORREO ARGENTINO", status: "", sign: "" })) }]);
         }
