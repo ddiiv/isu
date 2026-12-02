@@ -213,8 +213,9 @@ export function correoArgentino(c: ConfigCorreo): Adaptador & { cliente: (email:
 
     async seguimiento(envio) {
       if (!envio.seguimiento) return [];
-      const q = new URLSearchParams({ shippingId: envio.seguimiento });
-      const pedirlo = async () => pedirGetConCuerpo<unknown>(T, `${base}/shipping/tracking?${q}`, { shippingId: envio.seguimiento }, { authorization: `Bearer ${await sesion.token()}` });
+      // El tracking es por cliente: sin customerId MiCorreo responde «No existe el cliente o pedido», como el resto de las llamadas.
+      const q = new URLSearchParams({ customerId: c.cliente, shippingId: envio.seguimiento });
+      const pedirlo = async () => pedirGetConCuerpo<unknown>(T, `${base}/shipping/tracking?${q}`, { customerId: c.cliente, shippingId: envio.seguimiento }, { authorization: `Bearer ${await sesion.token()}` });
       let r: unknown;
       try { r = await pedirlo(); } catch (e) {
         if (e instanceof ErrorTransporte && e.status === 401) { sesion.olvidar(); r = await pedirlo().catch(conMensaje); } else conMensaje(e);
