@@ -369,6 +369,28 @@ export function crearEnvios(d: DepsEnvios) {
     return { pedidos: rows.length };
   }
 
-  return { avisar, avisarPedido, avisarEmpleados, despachado, seguir, seguirPendientes, mercadoEnvios, pedirResenas };
+  /*
+   * El botón «Marcar entregado» del backoffice: cierra el envío y manda el aviso de entrega. Es
+   * para Correo Argentino, donde la entrega vive sólo en el portal público (el seguimiento por API
+   * no la trae): el operador la ve ahí y la marca. El aviso va a mano (quien), así sale aunque los
+   * avisos automáticos estén apagados.
+   */
+  async function marcarEntregado(numero: string, quien: string | null) {
+    const { rows } = await d.pool.query<{ id: number; pedido_id: number; transporte: string }>(
+      `UPDATE tienda.envios e SET estado = 'entregado', entregado_en = COALESCE(entregado_en, now()),
+              errores_seguidos = 0, ultimo_error = NULL, actualizado_en = now()
+         FROM tienda.pedidos p
+        WHERE p.id = e.pedido_id AND p.numero = $1 AND e.activo AND e.estado NOT IN ('entregado', 'devuelto', 'cancelado')
+        RETURNING e.id, e.pedido_id, e.transporte`, [numero]);
+    const e = rows[0];
+    if (!e) return { cambio: false, motivo: "no_marcable" };
+    const nombre = NOMBRE_TRANSPORTE[e.transporte as TransporteTienda] ?? e.transporte;
+    const r = await d.pool.query("UPDATE tienda.pedidos SET estado = 'entregado', actualizado_en = now() WHERE id = $1 AND estado = 'enviado'", [e.pedido_id]);
+    if (r.rowCount) await evento(d.pool, e.pedido_id, "entregado", `Entregado (${nombre}, marcado a mano)`);
+    await avisar(e.pedido_id, "entregado", { quien });
+    return { cambio: true };
+  }
+
+  return { avisar, avisarPedido, avisarEmpleados, despachado, seguir, seguirPendientes, mercadoEnvios, pedirResenas, marcarEntregado };
 }
 export type Envios = ReturnType<typeof crearEnvios>;

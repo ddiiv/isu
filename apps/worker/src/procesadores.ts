@@ -286,6 +286,14 @@ export function crearProcesadores(deps?: Dependencias, extras: Extras = {}): Rec
         const quien = typeof t.data?.quien === "string" ? t.data.quien.slice(0, 120) : null;
         return extras.envios.avisarPedido(numero, tipo as TipoAviso, quien);
       },
+      // «Marcar entregado» del backoffice: cierra el envío y manda el aviso de entrega.
+      entregado: async (t) => {
+        if (!extras.envios) throw sinReintento("Envíos sin configurar");
+        const numero = String(t.data?.numero ?? "");
+        if (!NUMERO.test(numero)) throw sinReintento("Datos inválidos");
+        const quien = typeof t.data?.quien === "string" ? t.data.quien.slice(0, 120) : null;
+        return extras.envios.marcarEntregado(numero, quien);
+      },
       preparar: async (t) => {
         if (!extras.api) throw sinReintento("Falta API_URL / INTERNO_TOKEN en el worker");
         const numero = String(t.data?.numero ?? "");

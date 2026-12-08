@@ -4,7 +4,7 @@ import type pg from "pg";
 import type { Redis } from "ioredis";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, StandardFonts, type PDFFont } from "pdf-lib";
 import { CP, NOMBRE_TRANSPORTE, type TransporteTienda } from "@isu/shared";
 import { ErrorTransporte, telefonoWhatsapp, type Paquete, type Transportes } from "@isu/envios";
 import type { Almacen } from "@isu/almacen";
@@ -70,6 +70,21 @@ interface FilaPreparar {
   paquete_envio: Paquete | null; total: number; subtotal: number; descuento: number; prendas: number;
 }
 
+/** Corta un texto en líneas que entran en `max` puntos (pdf-lib no envuelve solo). */
+function envolver(texto: string, font: PDFFont, size: number, max: number): string[] {
+  const salida: string[] = [];
+  for (const parrafo of texto.split("\n")) {
+    let linea = "";
+    for (const palabra of parrafo.split(" ")) {
+      const prueba = linea ? `${linea} ${palabra}` : palabra;
+      if (linea && font.widthOfTextAtSize(prueba, size) > max) { salida.push(linea); linea = palabra; }
+      else linea = prueba;
+    }
+    if (linea) salida.push(linea);
+  }
+  return salida;
+}
+
 export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdmin) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const { pool } = deps;
@@ -112,32 +127,6 @@ export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdm
   });
 
   const urlDe = (t: string, s: string | null) => (s ? deps.transportes.adaptadores[t as TransporteTienda]?.urlSeguimiento(s) ?? null : null);
-
-  /*
-   * Diagnóstico temporal (admin): con qué identificador contesta /shipping/tracking de MiCorreo.
-   * Prueba el rótulo, el número de pedido y el extOrderId del envío, más los que se pasen por ?ids=a,b.
-   * Abrir logueado en el admin: /api/a/envios/ISU-1010/diagnostico-correo?ids=HC-568800590-AR
-   */
-  api.get("/v1/admin/envios/:numero/diagnostico-correo", {
-    schema: { params: z.object({ numero: z.string().trim() }).strict(), querystring: z.object({ ids: z.string().trim().max(400).optional() }).strict() },
-  }, async (req) => {
-    const a = await exigir(pool, req);
-    const ca = deps.transportes.adaptadores.correo_argentino;
-    if (!ca) throw new ErrorHttp(404, "sin_correo", "No hay Correo Argentino configurado.");
-    const { rows } = await pool.query<{ seguimiento: string | null; externo_id: string | null }>(
-      `SELECT e.seguimiento, e.externo_id FROM tienda.envios e JOIN tienda.pedidos p ON p.id = e.pedido_id
-        WHERE p.numero = $1 AND e.activo AND e.transporte = 'correo_argentino' LIMIT 1`, [req.params.numero]);
-    const e = rows[0];
-    if (!e) throw new ErrorHttp(404, "no_encontrado", "No hay envío de Correo para ese pedido.");
-    const extra = (req.query.ids ?? "").split(",").map((s) => s.trim()).filter(Boolean);
-    const ids = [...new Set([e.seguimiento, req.params.numero, e.externo_id, ...extra].filter((x): x is string => !!x))];
-    const resultados = await Promise.all(ids.map(async (id) => {
-      try { const ev = await ca.seguimiento({ seguimiento: id, externoId: null }); return { id, ok: true, eventos: ev.length, ultimo: ev.at(-1)?.descripcion ?? null }; }
-      catch (err) { return { id, ok: false, error: err instanceof Error ? err.message : String(err) }; }
-    }));
-    await auditar(pool, a, "diagnostico_correo", "envio", null, { numero: req.params.numero, ids }, ip(req));
-    return { pedido: req.params.numero, rotulo: e.seguimiento, externoId: e.externo_id, resultados };
-  });
 
   /*
    * Preparar: por cada pedido, crear el envío en el transporte y guardar la
@@ -387,6 +376,66 @@ export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdm
     return reply.send(Buffer.from(await salida.save()));
   });
 
+  // Rótulo propio 100x150 mm para pegar en la bolsa: funciona con cualquier pedido, tenga o no
+  // etiqueta del transporte (moto, estándar, retiro incluidos). Se abre e imprime; no reemplaza al
+  // rótulo oficial del transporte, es un respaldo para identificar el paquete.
+  api.get("/v1/admin/pedidos/:numero/rotulo", { schema: { params: z.object({ numero: NUMERO }) } }, async (req, reply) => {
+    const a = await exigir(pool, req);
+    const { rows } = await pool.query<{
+      numero: string; nombre: string; apellido: string; telefono: string; entrega: string;
+      direccion: { calle: string; numero: string; piso?: string; cp: string; localidad: string; provincia: string; indicaciones?: string } | null;
+      local_retiro: string | null; transporte: string | null; servicio: string | null;
+      sucursal: { nombre?: string; direccion?: string } | null; bolsa: string | null; prendas: number; seguimiento: string | null;
+    }>(
+      `SELECT p.numero, p.nombre, p.apellido, p.telefono, p.entrega, p.direccion, p.local_retiro,
+              p.transporte, p.servicio_envio AS servicio, p.sucursal_envio AS sucursal,
+              p.paquete_envio->>'bolsa' AS bolsa,
+              (SELECT COALESCE(sum(cantidad), 0)::int FROM tienda.pedido_items i WHERE i.pedido_id = p.id) AS prendas,
+              e.seguimiento
+         FROM tienda.pedidos p LEFT JOIN tienda.envios e ON e.pedido_id = p.id AND e.activo
+        WHERE p.numero = $1`, [req.params.numero]);
+    const p = rows[0];
+    if (!p) throw new ErrorHttp(404, "no_existe", "No existe ese pedido.");
+
+    const pdf = await PDFDocument.create();
+    const pagina = pdf.addPage([283.46, 425.2]); // 100x150 mm (1 mm = 2.8346 pt)
+    const normal = await pdf.embedFont(StandardFonts.Helvetica);
+    const negrita = await pdf.embedFont(StandardFonts.HelveticaBold);
+    const M = 18, ANCHO = 283.46 - M * 2;
+    let y = 425.2 - M;
+    const linea = (txt: string, size: number, font: PDFFont = normal) => {
+      for (const l of envolver(txt, font, size, ANCHO)) { y -= size * 1.25; pagina.drawText(l, { x: M, y, size, font }); }
+    };
+    linea("DE: Isuwaya · Bacacay 3231, Flores, CABA", 8);
+    y -= 8;
+    linea(p.numero, 26, negrita);
+    const transp = p.entrega === "retiro" ? "RETIRA EN EL LOCAL"
+      : p.transporte === "moto" ? "MOTO" : p.transporte === "estandar" ? "ENVÍO ESTÁNDAR"
+      : (NOMBRE_TRANSPORTE[p.transporte as TransporteTienda] ?? p.transporte ?? "").toUpperCase();
+    if (transp) linea(transp, 12, negrita);
+    if (p.seguimiento) linea(`Seguimiento: ${p.seguimiento}`, 9);
+    y -= 12;
+    linea("PARA:", 9);
+    linea(`${p.nombre} ${p.apellido}`.trim(), 18, negrita);
+    if (p.telefono) linea(`Tel: ${p.telefono}`, 10);
+    if (p.entrega === "retiro") linea(`Retira en: ${p.local_retiro ?? "el local"}`, 12);
+    else if (p.servicio === "sucursal" && p.sucursal) linea(`Sucursal: ${[p.sucursal.nombre, p.sucursal.direccion].filter(Boolean).join(" · ")}`, 12);
+    else if (p.direccion) {
+      const d = p.direccion;
+      linea(`${d.calle} ${d.numero}${d.piso ? ` ${d.piso}` : ""}`, 13);
+      linea(`${d.localidad} (${d.cp}) · ${d.provincia}`, 12);
+      if (d.indicaciones) linea(d.indicaciones, 10);
+    }
+    y -= 12;
+    linea(`${p.prendas} ${p.prendas === 1 ? "prenda" : "prendas"}${p.bolsa ? ` · bolsa ${p.bolsa}` : ""}`, 12, negrita);
+
+    await auditar(pool, a, "imprimir_rotulo", "pedido", null, { numero: p.numero }, ip(req));
+    reply.header("content-type", "application/pdf");
+    reply.header("content-disposition", `inline; filename="rotulo-${p.numero}.pdf"`);
+    reply.header("x-content-type-options", "nosniff");
+    return reply.send(Buffer.from(await pdf.save()));
+  });
+
   // Descartar la etiqueta (dirección mal cargada, paquete distinto): el pedido vuelve a "Para preparar".
   api.post("/v1/admin/envios/:numero/descartar", {
     schema: { params: z.object({ numero: NUMERO }), body: z.object({ motivo: z.string().trim().min(3).max(300) }).strict() },
@@ -414,6 +463,19 @@ export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdm
     await pool.query("UPDATE tienda.envios SET proximo_chequeo = now(), errores_seguidos = 0 WHERE id = $1", [rows[0].id]);
     await deps.colas.envios("seguir", { envioId: rows[0].id }, `seguir-${rows[0].id}-${Math.floor(Date.now() / 60_000)}`);
     await auditar(pool, a, "actualizar_envio", "envio", rows[0].id, null, ip(req));
+    return { ok: true };
+  });
+
+  // Marcar entregado a mano (Correo: la entrega sólo se ve en el portal público, no por API).
+  api.post("/v1/admin/envios/:numero/entregado", { schema: { params: z.object({ numero: NUMERO }) } }, async (req) => {
+    const a = await exigir(pool, req, "operador");
+    const { rows } = await pool.query<{ id: number; estado: string }>(
+      "SELECT e.id, e.estado FROM tienda.envios e JOIN tienda.pedidos p ON p.id = e.pedido_id WHERE p.numero = $1 AND e.activo", [req.params.numero]);
+    const e = rows[0];
+    if (!e) throw new ErrorHttp(404, "sin_envio", "Este pedido no tiene envío.");
+    if (["entregado", "devuelto", "cancelado"].includes(e.estado)) throw new ErrorHttp(409, "cerrado", "Este envío ya terminó.");
+    await deps.colas.envios("entregado", { numero: req.params.numero, quien: a.email }, `entregado-${req.params.numero}-${Math.floor(Date.now() / 60_000)}`);
+    await auditar(pool, a, "marcar_entregado", "envio", e.id, { numero: req.params.numero }, ip(req));
     return { ok: true };
   });
 

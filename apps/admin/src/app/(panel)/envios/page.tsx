@@ -102,6 +102,12 @@ function Envios() {
     try { await api(`envios/${numero}/actualizar`, { metodo: "POST" }); aviso.ok("Le preguntamos al transporte. En un minuto se actualiza."); } catch (e) { aviso.error(e); }
   }
 
+  async function entregar(numero: string) {
+    // Correo no da la entrega por API (se ve en su portal): el operador la confirma a mano. Se manda el WhatsApp de entrega.
+    if (!confirm(`¿Marcar ${numero} como entregado? Cierra el envío y, si el cliente pidió avisos, le llega el WhatsApp de entrega.`)) return;
+    try { await api(`envios/${numero}/entregado`, { metodo: "POST" }); aviso.ok("Marcado como entregado."); recargar(); } catch (e) { aviso.error(e); }
+  }
+
   const acciones = operador && (vista === "preparar" || vista === "etiquetados") && (
     <div className="flex flex-wrap items-center gap-2">
       <span className="text-sm text-tinta-tenue">{elegidos.size} elegidos{elegidos.size > 30 ? " (de a 30)" : ""}</span>
@@ -187,6 +193,7 @@ function Envios() {
                   <td className="whitespace-nowrap px-4 py-3 text-right">
                     {operador && vista === "etiquetados" && <Boton variante="borde" onClick={() => descartar(f.numero)}>Descartar</Boton>}
                     {operador && (vista === "en_camino" || vista === "problemas") && <Boton variante="borde" onClick={() => actualizar(f.numero)}>Actualizar</Boton>}
+                    {operador && (vista === "en_camino" || vista === "problemas") && <Boton variante="borde" onClick={() => entregar(f.numero)}>Marcar entregado</Boton>}
                   </td>
                 </tr>
               ))}

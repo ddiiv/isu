@@ -105,6 +105,7 @@ export default function Pedido({ params }: { params: Promise<{ numero: string }>
             <p className="mt-3 text-sm"><span className="font-bold">{p.entrega === "envio" ? "Envío a:" : "Retira en:"}</span><br />
               {p.entrega === "envio" && p.direccion ? `${p.direccion.calle} ${p.direccion.numero}${p.direccion.piso ? ` ${p.direccion.piso}` : ""}, ${p.direccion.localidad}, ${p.direccion.provincia} (${p.direccion.cp})` : p.local_retiro}</p>
             {p.entrega === "envio" && p.direccion?.indicaciones && <p className="text-sm text-tinta-suave">{p.direccion.indicaciones}</p>}
+            {operador && <Boton variante="borde" className="mt-3" onClick={() => window.open(`/api/a/pedidos/${p.numero}/rotulo`, "_blank")}>Imprimir rótulo (100×150)</Boton>}
             {p.notas && <p className="mt-3 rounded-xl bg-fondo-suave p-3 text-sm">“{p.notas}”</p>}
             <p className="mt-3 text-xs text-tinta-tenue">Origen: {p.origen ? ([p.origen.fuente ?? p.origen.referido, p.origen.medio, p.origen.campana, p.origen.contenido].filter(Boolean).join(" / ") || "Anuncio (sin UTM)") : "Directo"}</p>
             <p className="mt-1 text-xs text-tinta-tenue">Pago: {MEDIOS[p.medio_pago]} · Creado {fecha(p.creado_en)}{p.vence_en && PENDIENTES.includes(p.estado) ? ` · Vence ${fecha(p.vence_en)}` : ""}</p>
