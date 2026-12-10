@@ -39,7 +39,7 @@ test("los accesos debajo del resultado: cada página con su título, descripció
     ["/hombre", "Hombre", /^Explorá toda la ropa de hombre Isuwaya: /],
     ["/contacto", "Contacto", /^¿Necesitás ayuda\? WhatsApp \+54 /],
     ["/nosotros", "Quiénes somos", /^Somos Isuwaya: diseñamos y fabricamos/],
-    ["/venta-por-mayor", "Venta por mayor", /^¿Tenés un local o revendés ropa\? Hacé tu pedido en la tienda mayorista/],
+    ["/venta-por-mayor", "Venta por mayor", /^Ropa por mayor en Flores, de fábrica/],
     ["/locales", "Nuestros locales", /^Locales de Isuwaya/],
   ];
   const titulos = new Set<string>();

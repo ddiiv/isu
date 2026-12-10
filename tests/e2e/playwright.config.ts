@@ -6,6 +6,7 @@ import { defineConfig, devices } from "@playwright/test";
  *   WEB_URL=http://localhost:3000 pnpm e2e
  */
 const ejecutable = process.env.CHROMIUM_PATH;
+const web = process.env.WEB_URL ?? "http://localhost:3000";
 export default defineConfig({
   testDir: ".",
   timeout: 30_000,
@@ -13,7 +14,9 @@ export default defineConfig({
   reporter: [["list"]],
   use: {
     // El mismo origen que SITIO_URL: Mercado Pago vuelve ahí, y el acceso al pedido queda guardado en ese origen.
-    baseURL: process.env.WEB_URL ?? "http://localhost:3000",
+    baseURL: web,
+    // El selector mayorista / minorista tapa toda la página: las pruebas entran como quien ya eligió.
+    storageState: { cookies: [], origins: [{ origin: new URL(web).origin, localStorage: [{ name: "isu:comprador", value: '{"eleccion":"minorista","vence":9000000000000000}' }] }] },
     trace: "retain-on-failure",
     launchOptions: ejecutable ? { executablePath: ejecutable } : {},
   },

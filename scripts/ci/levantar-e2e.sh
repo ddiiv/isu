@@ -22,9 +22,34 @@ if [ ! -f .env ]; then
     echo "SMTP_URL="
     # Que las pruebas no esperen un minuto por cada despacho del Stocker simulado.
     echo "NOVEDADES_CADA_SEGUNDOS=5"
+    # Simuladores locales (scripts/demo): claves de prueba al azar, nada real.
+    for v in STOCKER_TOKEN MP_WEBHOOK_SECRET TALO_CLIENT_SECRET GOOGLE_MAPS_API_KEY INTERNO_TOKEN REVALIDAR_TOKEN PAGOS_TOKEN; do
+      echo "$v=$(openssl rand -hex 32)"
+    done
+    cat <<'FIN'
+MP_ACCESS_TOKEN=APP_USR-prueba-local
+STOCKER_API_URL=http://127.0.0.1:3900
+MP_API_URL=http://127.0.0.1:3910
+TRANSPORTES_SIMULADOR=http://127.0.0.1:3920
+TALO_API_URL=http://127.0.0.1:3930
+TALO_USER_ID=demo-18014a02e999
+TALO_CLIENT_ID=demo-f782c5e00b49
+GOOGLE_PLACES_URL=http://127.0.0.1:3940
+GEOREF_URL=http://127.0.0.1:3940/georef
+FOTOS_DIR=./datos-e2e/fotos
+COMPROBANTES_DIR=./datos-e2e/comprobantes
+ORIGENES_PERMITIDOS=http://localhost:3000,http://localhost:3001,http://127.0.0.1:3000,http://127.0.0.1:3001
+SITIO_URL=http://localhost:3000
+API_PUBLICA_URL=http://localhost:4000
+WEB_INTERNAL_URL=http://127.0.0.1:3000
+ADMIN_URL=http://127.0.0.1:3001
+API_URL=http://127.0.0.1:4000
+NEXT_PUBLIC_CDN_IMAGENES=http://localhost:4000/fotos
+FIN
   } >> .env
 fi
 set -a; . ./.env; set +a
+mkdir -p datos-e2e/fotos datos-e2e/comprobantes
 
 esperar() { # esperar <url> <segundos>
   for _ in $(seq 1 "$2"); do curl -fs -o /dev/null "$1" && return 0; sleep 1; done

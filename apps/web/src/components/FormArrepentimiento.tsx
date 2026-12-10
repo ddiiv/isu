@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { api } from "@/lib/cliente-api";
+import { api, leerAcceso } from "@/lib/cliente-api";
 
 /* Botón de arrepentimiento: sin cuenta, sin motivo obligatorio, con código de trámite en el momento. */
 export function FormArrepentimiento() {
@@ -11,7 +11,8 @@ export function FormArrepentimiento() {
   const campo = "w-full rounded-xl border border-linea bg-white px-4 py-3 text-base";
   const enviar = async (e: React.FormEvent) => {
     e.preventDefault(); setError(null); setEnviando(true);
-    try { setR(await api("arrepentimiento", { cuerpo: { ...f, motivo: f.motivo || undefined } })); } catch (err) { setError((err as Error).message); } finally { setEnviando(false); }
+    // El acceso guardado al comprar prueba que el pedido es tuyo: con eso se cancela en el acto.
+    try { setR(await api("arrepentimiento", { cuerpo: { ...f, motivo: f.motivo || undefined }, acceso: leerAcceso(f.numero.trim().toUpperCase()) })); } catch (err) { setError((err as Error).message); } finally { setEnviando(false); }
   };
   if (r) return <div className="not-prose rounded-[var(--radius-foto)] bg-ahorro-claro p-5" role="status"><p className="font-display text-2xl">Código de trámite: {r.codigo}</p><p className="mt-2">{r.mensaje}</p></div>;
   return (

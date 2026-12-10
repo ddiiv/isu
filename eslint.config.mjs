@@ -32,4 +32,14 @@ export default tseslint.config(
     files: ["**/*.test.ts", "scripts/**/*.mjs"],
     rules: { "security/detect-non-literal-fs-filename": "off" },
   },
+  {
+    // Los dobles de prueba guardan cuerpos ajenos tal cual llegan.
+    files: ["**/*.test.ts"],
+    rules: { "@typescript-eslint/no-explicit-any": "off" },
+  },
+  {
+    // Scripts para pegar en la consola del navegador: la salida es la consola.
+    files: ["docs/**/*.js"],
+    rules: { "no-console": "off" },
+  },
 );

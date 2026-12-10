@@ -86,7 +86,7 @@ test.describe("checkout", () => {
     await page.getByRole("button", { name: "Confirmar compra" }).click();
     // Sin aceptar términos no pasa.
     await expect(page.getByText(/Tenés que aceptar los términos/)).toBeVisible();
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox", { name: /Acepto los/ }).check();
     await page.getByRole("button", { name: "Confirmar compra" }).click();
     await page.waitForURL(/\/pedido\/ISU-\d+/);
     const numero = page.url().match(/ISU-\d+/)![0];
@@ -109,7 +109,7 @@ test.describe("checkout", () => {
     await datos(page, email("mp", info));
     await page.getByText("Retiro en el local").click();
     await page.getByText("Mercado Pago", { exact: true }).click();
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox", { name: /Acepto los/ }).check();
     await page.getByRole("button", { name: "Ir a pagar" }).click();
     await page.waitForURL(/:3910\/checkout/);
     await page.getByRole("button", { name: "Aprobar pago" }).click();
@@ -123,7 +123,7 @@ test.describe("checkout", () => {
     await datos(page, email("mprech", info));
     await page.getByText("Retiro en el local").click();
     await page.getByText("Mercado Pago", { exact: true }).click();
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox", { name: /Acepto los/ }).check();
     await page.getByRole("button", { name: "Ir a pagar" }).click();
     await page.waitForURL(/:3910\/checkout/);
     await page.getByRole("button", { name: "Rechazar" }).click();
@@ -182,7 +182,7 @@ test.describe("arrepentimiento", () => {
     await datos(page, correo);
     await page.getByText("Retiro en el local").click();
     await page.getByText("Pagar al retirar en el local").click();
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox", { name: /Acepto los/ }).check();
     await page.getByRole("button", { name: "Confirmar compra" }).click();
     await page.waitForURL(/\/pedido\/ISU-\d+/);
     const numero = page.url().match(/ISU-\d+/)![0];

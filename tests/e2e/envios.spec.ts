@@ -158,7 +158,7 @@ test.describe("backoffice de envíos", () => {
     // El WhatsApp "en camino" llegó al simulador de Meta.
     await expect(async () => {
       const html = await (await request.get(`${TRANSPORTES}/`)).text();
-      expect(html).toContain("pedido_en_camino");
+      expect(html).toContain("aviso_en_camino");
       expect(html).toContain(numero);
     }).toPass({ timeout: 30_000 });
 

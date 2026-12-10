@@ -587,7 +587,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
 
     // isu-fotos saca una foto que subió (p. ej. unisex: quedan sólo las elegidas). Sólo las de origen «ia/».
     sub.withTypeProvider<ZodTypeProvider>().delete("/v1/interno/fotos/:slug", {
-      schema: { params: z.object({ slug: z.string().regex(/^[a-z0-9-]{1,100}$/) }), querystring: z.object({ origen: z.string().regex(/^ia\/[A-Za-z0-9_\/-]{1,100}$/) }).strict() },
+      schema: { params: z.object({ slug: z.string().regex(/^[a-z0-9-]{1,100}$/) }), querystring: z.object({ origen: z.string().regex(/^ia\/[A-Za-z0-9_/-]{1,100}$/) }).strict() },
     }, async (req) => {
       const h = req.headers.authorization;
       if (!deps.env.FOTOS_TOKEN || typeof h !== "string" || !iguales(h, `Bearer ${deps.env.FOTOS_TOKEN}`)) throw new ErrorHttp(401, "credencial", "Credencial inválida.");
@@ -607,7 +607,7 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
      */
     sub.withTypeProvider<ZodTypeProvider>().post("/v1/interno/fotos/:slug", {
       bodyLimit: 26 * 1024 * 1024,
-      schema: { params: z.object({ slug: z.string().regex(/^[a-z0-9-]{1,100}$/) }), querystring: z.object({ color: z.string().regex(/^[a-z0-9-]{1,40}$/), origen: z.string().regex(/^ia\/[A-Za-z0-9_\/-]{1,100}$/), alt: z.string().trim().max(160).optional(), tipo: z.enum(["color", "exhibicion"]).default("exhibicion"), reemplazar: z.literal("1").optional() }).strict() },
+      schema: { params: z.object({ slug: z.string().regex(/^[a-z0-9-]{1,100}$/) }), querystring: z.object({ color: z.string().regex(/^[a-z0-9-]{1,40}$/), origen: z.string().regex(/^ia\/[A-Za-z0-9_/-]{1,100}$/), alt: z.string().trim().max(160).optional(), tipo: z.enum(["color", "exhibicion"]).default("exhibicion"), reemplazar: z.literal("1").optional() }).strict() },
     }, async (req, reply) => {
       const h = req.headers.authorization;
       if (!deps.env.FOTOS_TOKEN || typeof h !== "string" || !iguales(h, `Bearer ${deps.env.FOTOS_TOKEN}`)) throw new ErrorHttp(401, "credencial", "Credencial inválida.");

@@ -60,11 +60,13 @@ export function crearCarritos(d: DepsCarritos) {
     if (cupo <= 0) return { purgados, recordados: 0, motivo: "Tope diario" };
 
     const { rows } = await d.pool.query<{ id: number; email: string; items: Array<{ sku: string; cantidad: number }>; baja_token: string; recordado_en: Date }>(
-      `UPDATE tienda.carritos_abandonados c SET recordado_en = now(), items = '[]'::jsonb
-         FROM (SELECT id, items FROM tienda.carritos_abandonados
+      // MATERIALIZED: como subconsulta en el FROM, Postgres puede releerla por fila y pasarse del LIMIT.
+      `WITH x AS MATERIALIZED (SELECT id, items FROM tienda.carritos_abandonados
                 WHERE actualizado_en < now() - interval '2 hours'
                   AND recordado_en IS NULL AND convertido_en IS NULL AND baja_en IS NULL AND jsonb_array_length(items) > 0
-                ORDER BY actualizado_en LIMIT $1 FOR UPDATE SKIP LOCKED) x
+                ORDER BY actualizado_en LIMIT $1 FOR UPDATE SKIP LOCKED)
+       UPDATE tienda.carritos_abandonados c SET recordado_en = now(), items = '[]'::jsonb
+         FROM x
         WHERE c.id = x.id
         RETURNING c.id, c.email, x.items, c.baja_token, c.recordado_en`,
       [cupo],

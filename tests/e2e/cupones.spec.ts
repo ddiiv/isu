@@ -84,7 +84,7 @@ test.describe("cupones en la tienda", () => {
     // El total se recalcula al cambiar el pago: se espera el de "pagar en el local" (sin el % de transferencia).
     await expect.poll(() => valor("Total"), { timeout: 10_000 }).toBeGreaterThanOrEqual(Math.floor(subtotal * 0.9) - 1);
     expect(await valor("Total")).toBeLessThan(subtotal);
-    await page.getByRole("checkbox").check();
+    await page.getByRole("checkbox", { name: /Acepto los/ }).check();
     await page.getByRole("button", { name: "Confirmar compra" }).click();
     await page.waitForURL(/\/pedido\/ISU-\d+/);
     await expect(page.getByRole("complementary").getByText("Cupón")).toBeVisible();

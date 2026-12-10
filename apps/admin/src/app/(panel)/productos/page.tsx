@@ -35,7 +35,6 @@ function SeoIa({ aviso }: { aviso: ReturnType<typeof useAviso> }) {
   // Al montar: si hay una corrida en curso (recarga de la página), retomar el seguimiento.
   useEffect(() => {
     api<EstadoSeo>("catalogo/seo/estado").then((e) => { if (e.corriendo) { setEstado(e); seguir(); } }, () => undefined);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   async function ver() {
     setCargando(true);

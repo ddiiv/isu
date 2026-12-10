@@ -71,8 +71,9 @@ test("banner de imagen: link a otro sitio y etiqueta de producto, del backoffice
   const primero = carrusel(page).getByRole("listitem").first();
   await expect.poll(async () => {
     await page.goto("/");
-    return primero.locator(`a[href="${SITIO}"]`).count();
-  }, { timeout: 40_000 }).toBe(1);
+    // El banner ya publicado puede salir un momento sin su etiqueta: se espera a las dos cosas.
+    return (await primero.locator(`a[href="${SITIO}"]`).count()) + (await primero.getByRole("button", { name: `Ver ${nombre}` }).count());
+  }, { timeout: 40_000 }).toBe(2);
   const link = primero.locator(`a[href="${SITIO}"]`);
   await expect(link).toHaveAttribute("target", "_blank");
   await expect(link).toHaveAttribute("rel", "noopener noreferrer");

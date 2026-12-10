@@ -58,6 +58,7 @@ const REGLAS: Regla[] = [
   { metodo: "POST", patron: /^direcciones\/sugerencias$/, api: () => "/v1/direcciones/sugerencias" },
   { metodo: "POST", patron: /^direcciones\/lugar$/, api: () => "/v1/direcciones/lugar" },
   { metodo: "POST", patron: /^direcciones\/revisar$/, api: () => "/v1/direcciones/revisar" },
+  { metodo: "POST", patron: /^direcciones\/localidades$/, api: () => "/v1/direcciones/localidades" },
 ];
 const ACCESO = /^[A-Za-z0-9_-]{30,40}$/;
 const TIPOS_BINARIOS = new Set(["image/jpeg", "image/png", "image/webp", "image/heic", "image/heif", "application/pdf"]);
