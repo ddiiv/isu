@@ -105,7 +105,7 @@ export function MenuMovil({ categorias, fotos, hayPacks, hayLiquidacion, amigoIn
                 <Link href="/locales" className="py-3 text-[15px]" onClick={cerrar}>Nuestros locales</Link>
                 <Link href="/nosotros" className="py-1.5 text-[15px]" onClick={cerrar}>Quiénes somos</Link>
                 <Link href="/contacto" className="py-1.5 text-[15px]" onClick={cerrar}>Contacto</Link>
-                <a href={SITIO.mayorista} rel="nofollow" className="mt-2 inline-flex w-fit items-center gap-2 rounded-full border border-tinta px-4 py-2 text-[15px] font-bold">Pedido mayorista <span aria-hidden="true">↗</span></a>
+                <a href={SITIO.mayorista} data-origen="menu" rel="nofollow" className="mt-2 inline-flex w-fit items-center gap-2 rounded-full border border-tinta px-4 py-2 text-[15px] font-bold">Pedido mayorista <span aria-hidden="true">↗</span></a>
               </>
             )}
 

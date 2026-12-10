@@ -32,7 +32,7 @@ export default async function VentaPorMayor() {
         <h1 className="text-[clamp(2.6rem,7vw,5.5rem)] leading-[0.95] text-marca">Venta por mayor</h1>
         <p className="mt-5 max-w-2xl text-xl text-tinta-suave">¿Tenés un local o revendés ropa? Las compras por mayor van por nuestra tienda mayorista.</p>
         <div className="mt-8 flex flex-wrap items-center gap-4">
-          <a href={SITIO.mayorista} className="boton-marca text-lg">Hacer mi pedido mayorista <span aria-hidden="true">→</span></a>
+          <a href={SITIO.mayorista} data-origen="venta-por-mayor" className="boton-marca text-lg">Hacer mi pedido mayorista <span aria-hidden="true">→</span></a>
           <span className="text-sm text-tinta-tenue">Te lleva a la tienda mayorista de {SITIO.nombre}.</span>
         </div>
       </section>

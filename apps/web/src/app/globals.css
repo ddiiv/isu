@@ -115,3 +115,6 @@
 @keyframes gorro-balanceo { 50% { transform: rotate(7deg); } }
 @keyframes gorro-pompon { 50% { transform: translate(1px, 1.5px) rotate(14deg); } }
 @keyframes titila { 50% { opacity: 0.3; } }
+
+/* Uno por vez: el aviso de cookies espera a que se conteste el cartel mayorista / minorista. */
+html[data-cartel-comprador] [aria-label="Aviso de cookies"] { display: none; }

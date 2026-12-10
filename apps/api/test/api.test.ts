@@ -70,6 +70,25 @@ describe("salud", () => {
   });
 });
 
+describe("contador mayorista / minorista", () => {
+  const medir = (evento: string, agente = "Mozilla/5.0 (Linux; Android 14)") =>
+    app.inject({ method: "POST", url: "/v1/medir", headers: { "user-agent": agente }, payload: { evento } });
+  const total = async () => (await pool.query<{ n: number }>("SELECT COALESCE(sum(n), 0)::int AS n FROM tienda.comprador_diario WHERE evento = 'cerro'")).rows[0]!.n;
+
+  it("suma de a 1, ignora bots y rechaza eventos que no existen", async () => {
+    const antes = await total();
+    expect((await medir("cerro")).statusCode).toBe(204);
+    expect((await medir("cerro")).statusCode).toBe(204);
+    expect((await medir("cerro", "Googlebot/2.1")).statusCode).toBe(204);
+    expect((await medir("otro")).statusCode).toBe(400);
+    expect(await total()).toBe(antes + 2);
+  });
+
+  it("los totales sólo se ven con sesión del panel", async () => {
+    expect((await app.inject("/v1/admin/comprador")).statusCode).toBe(401);
+  });
+});
+
 describe("config pública", () => {
   it("devuelve los ajustes validados, sin campos internos", async () => {
     const r = await app.inject("/v1/config");

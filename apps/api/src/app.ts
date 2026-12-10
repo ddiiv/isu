@@ -23,6 +23,7 @@ import { rutasCuponesPublicos } from "./modulos/cupones/rutas.js";
 import { rutasRuletaAdmin } from "./modulos/admin/ruleta.js";
 import { rutasPedidos } from "./modulos/pedidos/rutas.js";
 import { rutasCarritos } from "./modulos/carritos/rutas.js";
+import { rutasComprador } from "./modulos/comprador/rutas.js";
 import { rutasOutfits } from "./modulos/outfits/rutas.js";
 import { crearServicioPedidos } from "./modulos/pedidos/servicio.js";
 import { crearColas, type Colas } from "./lib/colas.js";
@@ -153,6 +154,7 @@ export async function construirApp(deps: Dependencias) {
   await rutasPedidos(app, { pool, redis, env, servicio, mp, colas, comprobantes, descuentos, cotizador });
   await rutasEnvios(app, { pool, redis, env, cotizador, transportes, descuentos });
   await rutasCarritos(app, { pool, redis, env });
+  await rutasComprador(app, { pool, redis, env });
 
   // ── Etapa 3: backoffice ──
   // Sin FOTOS_DIR ni R2 el backoffice funciona igual, pero no deja subir fotos.

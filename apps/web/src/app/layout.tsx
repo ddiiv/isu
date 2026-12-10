@@ -8,6 +8,7 @@ import { BotonWhatsapp } from "@/components/BotonWhatsapp";
 import { BotonAsistente } from "@/components/chat/BotonAsistente";
 import { Analytics, ConsentimientoGa, idGa } from "@/components/Analytics";
 import { AvisoCookies } from "@/components/AvisoCookies";
+import { CartelComprador } from "@/components/CartelComprador";
 import { Pixeles } from "@/components/Pixeles";
 import { idClarity, idMeta } from "@isu/shared";
 import { OrigenYCupon } from "@/components/OrigenYCupon";
@@ -68,6 +69,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
         <Analytics />
         <Pixeles meta={idMeta(process.env.NEXT_PUBLIC_META_PIXEL_ID)} clarity={idClarity(process.env.NEXT_PUBLIC_CLARITY_ID)} />
         {(idGa() || idMeta(process.env.NEXT_PUBLIC_META_PIXEL_ID) || idClarity(process.env.NEXT_PUBLIC_CLARITY_ID)) && <AvisoCookies />}
+        <CartelComprador />
         <WebVitals />
         <Hidratado />
       </body>

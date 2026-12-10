@@ -83,6 +83,7 @@ const GRUPOS: Array<{ titulo: string | null; items: Item[] }> = [
   ] },
   { titulo: "Tienda", items: [
     { href: "/asistente", texto: "Asistente", rol: "lectura", icono: "asistente" },
+    { href: "/compradores", texto: "Mayorista / minorista", rol: "lectura", icono: "clientes" },
     { href: "/redirecciones", texto: "Redirecciones", rol: "lectura", icono: "redirecciones" },
   ] },
   { titulo: "Administración", items: [

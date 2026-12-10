@@ -39,6 +39,8 @@ const REGLAS: Regla[] = [
   // Recordatorio de carrito abandonado (sólo con el tilde del checkout) y su baja desde el mail.
   { metodo: "POST", patron: /^carrito-recordatorio$/, api: () => "/v1/carrito-recordatorio" },
   { metodo: "POST", patron: /^carrito-recordatorio\/baja$/, api: () => "/v1/carrito-recordatorio/baja" },
+  // Contador anónimo del cartel mayorista / minorista.
+  { metodo: "POST", patron: /^medir$/, api: () => "/v1/medir" },
   { metodo: "POST", patron: /^outfits$/, api: () => "/v1/outfits" },
   // Etapa 4: envíos y seguimiento.
   { metodo: "POST", patron: /^envios\/opciones$/, api: () => "/v1/envios/opciones" },

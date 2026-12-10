@@ -88,7 +88,7 @@ export function Header({ categorias, menu, evento = null }: { categorias: Catego
 
         <div className="flex items-center justify-end gap-1 sm:gap-3">
           {/* Tienda por mayor: el destino sale de MAYORISTA_URL (ver /mayorista). */}
-          <a href={SITIO.mayorista} rel="nofollow" className="hidden whitespace-nowrap rounded-full border border-tinta px-4 py-2 text-sm font-bold transition duration-200 ease-suave hover:bg-tinta hover:text-white active:scale-[0.97] xl:inline-block">Pedido mayorista</a>
+          <a href={SITIO.mayorista} data-origen="header" rel="nofollow" className="hidden whitespace-nowrap rounded-full border border-tinta px-4 py-2 text-sm font-bold transition duration-200 ease-suave hover:bg-tinta hover:text-white active:scale-[0.97] xl:inline-block">Pedido mayorista</a>
           <Link href="/buscar" aria-label="Buscar" className="rounded-full p-2.5 hover:bg-fondo-suave"><IconoBuscar /></Link>
           <Link href="/cuenta" aria-label="Mi cuenta" className="hidden rounded-full p-2 hover:bg-fondo-suave sm:block"><IconoCuenta /></Link>
           <BotonCarrito />
@@ -98,7 +98,7 @@ export function Header({ categorias, menu, evento = null }: { categorias: Catego
       {/* Celular y tablet: los accesos principales a la vista. Las categorías con subcategorías abren el menú en su panel. */}
       <nav aria-label="Accesos" className="border-t border-linea/70 xl:hidden">
         <ul className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 text-sm [scrollbar-width:none] sm:px-6 lg:px-10">
-          <li className="shrink-0"><a href={SITIO.mayorista} rel="nofollow" className="block whitespace-nowrap rounded-full border border-tinta px-3.5 py-1.5 font-bold">Pedido mayorista</a></li>
+          <li className="shrink-0"><a href={SITIO.mayorista} data-origen="header" rel="nofollow" className="block whitespace-nowrap rounded-full border border-tinta px-3.5 py-1.5 font-bold">Pedido mayorista</a></li>
           {categorias.map((c) => (
             <li key={c.id} className="shrink-0">
               {c.hijas.length || fotos[c.slug]?.length
