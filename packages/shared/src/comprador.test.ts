@@ -6,7 +6,7 @@ describe("cartel mayorista / minorista", () => {
     const g = guardarComprador("minorista", 0);
     expect(leerComprador(g, 29 * 86_400_000)).toBe("minorista");
     expect(leerComprador(g, 30 * 86_400_000)).toBeNull();
-    for (const roto of [null, "", "minorista", "{}", '{"eleccion":"otra","vence":9e15}']) expect(leerComprador(roto, 0)).toBeNull();
+    for (const roto of [null, "", "minorista", "{}", '{"eleccion":"otra","vence":9e15}', '{"eleccion":"cerrado","vence":9e15}']) expect(leerComprador(roto, 0)).toBeNull();
   });
   it("reconoce bots", () => {
     expect(esBot("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe(true);

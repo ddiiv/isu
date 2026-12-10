@@ -11,7 +11,7 @@ export const MedicionComprador = z.object({ evento: z.enum(EVENTOS_COMPRADOR) })
 /** Lo que devuelve el panel: una fila por día (hora argentina) y evento, de los últimos 30 días. */
 export interface ResumenComprador { hoy: string; desde7: string; filas: Array<{ dia: string; evento: EventoComprador; n: number }> }
 
-export type EleccionComprador = "mayorista" | "minorista" | "cerrado";
+export type EleccionComprador = "mayorista" | "minorista";
 export const CLAVE_COMPRADOR = "isu:comprador";
 const VIGENCIA_MS = 30 * 86_400_000;
 
@@ -21,7 +21,7 @@ export const guardarComprador = (eleccion: EleccionComprador, ahora: number) => 
 export function leerComprador(guardado: string | null, ahora: number): EleccionComprador | null {
   try {
     const { eleccion, vence } = JSON.parse(guardado ?? "") as { eleccion?: unknown; vence?: unknown };
-    if ((eleccion === "mayorista" || eleccion === "minorista" || eleccion === "cerrado") && typeof vence === "number" && vence > ahora) return eleccion;
+    if ((eleccion === "mayorista" || eleccion === "minorista") && typeof vence === "number" && vence > ahora) return eleccion;
   } catch { /* vacío o roto */ }
   return null;
 }

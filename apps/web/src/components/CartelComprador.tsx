@@ -1,9 +1,11 @@
 "use client";
+import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { CLAVE_COMPRADOR, esBot, guardarComprador, leerComprador, type EleccionComprador, type EventoComprador } from "@isu/shared";
 import { evento } from "@/lib/ga";
 import { SITIO } from "@/lib/sitio";
+import isotipo from "@isu/ui/marca/isotipo-96.png";
 
 // Quien está comprando, siguiendo un pedido o entrando desde un mail no se interrumpe.
 const SIN_CARTEL = /^\/(carrito|checkout|pedido|seguimiento|cuenta|opinar|baja-recordatorios|arrepentimiento)(\/|$)/;
@@ -15,13 +17,13 @@ function contar(que: EventoComprador) {
 }
 
 /*
- * Primera visita: «¿compra mayorista o minorista?». Se monta tras hidratar (el contenido ya está en el HTML).
- * En el celular es una hoja abajo que no bloquea la página (Google penaliza los intersticiales que tapan);
- * en escritorio, un modal. Mientras está abierto, el aviso de cookies espera (globals.css).
+ * Primera visita: «¿compra mayorista o minorista?», a pantalla completa y sin forma de saltearlo (pedido del
+ * dueño). Se monta tras hidratar: el contenido ya está en el HTML y los buscadores no ven el cartel.
  */
 export function CartelComprador() {
   const ruta = usePathname();
   const [abierto, setAbierto] = useState(false);
+  const [saliendo, setSaliendo] = useState(false); // la cortina sube y descubre la tienda
   const dialogo = useRef<HTMLDialogElement>(null);
   const resuelto = useRef(false); // sin localStorage, la elección vale al menos hasta recargar
 
@@ -44,14 +46,14 @@ export function CartelComprador() {
   useEffect(() => {
     const d = dialogo.current;
     if (!abierto || !d) return;
-    if (window.matchMedia("(min-width: 640px)").matches) d.showModal(); else d.show();
+    d.showModal();
     d.focus();
     document.documentElement.dataset.cartelComprador = "";
     // Una vez por sesión del navegador: recargar sin contestar no suma otra persona.
     try {
       if (!sessionStorage.getItem(YA_CONTADO)) { sessionStorage.setItem(YA_CONTADO, "1"); contar("cartel_visto"); }
     } catch { contar("cartel_visto"); }
-    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); elegir("cerrado"); } };
+    const tecla = (e: KeyboardEvent) => { if (e.key === "Escape") e.preventDefault(); };
     document.addEventListener("keydown", tecla);
     return () => { document.removeEventListener("keydown", tecla); delete document.documentElement.dataset.cartelComprador; };
   }, [abierto]);
@@ -59,24 +61,41 @@ export function CartelComprador() {
   function elegir(eleccion: EleccionComprador) {
     resuelto.current = true;
     try { localStorage.setItem(CLAVE_COMPRADOR, guardarComprador(eleccion, Date.now())); } catch { /* sin storage */ }
-    try { if (eleccion !== "cerrado") window.gtag?.("set", "user_properties", { tipo_comprador: eleccion }); } catch { /* nada */ }
+    try { window.gtag?.("set", "user_properties", { tipo_comprador: eleccion }); } catch { /* nada */ }
     evento("tipo_comprador", { eleccion, transport_type: "beacon" });
-    contar(eleccion === "cerrado" ? "cerro" : `eligio_${eleccion}`);
-    setAbierto(false);
-    if (eleccion === "mayorista") window.location.assign(SITIO.mayorista);
+    contar(`eligio_${eleccion}`);
+    if (eleccion === "mayorista") { setAbierto(false); window.location.assign(SITIO.mayorista); return; }
+    setSaliendo(true);
+    setTimeout(() => { setAbierto(false); setSaliendo(false); }, 900);
   }
 
   if (!abierto) return null;
+  const opcion = "group flex min-h-36 flex-col items-center justify-center gap-1 rounded-3xl border-2 p-6 text-center shadow-xl transition duration-200 hover:-translate-y-1 hover:shadow-2xl focus-visible:outline-white active:scale-95";
   return (
     <dialog ref={dialogo} tabIndex={-1} aria-label="¿Qué tipo de compra querés hacer?"
-      className="fixed inset-x-0 bottom-0 top-auto z-[45] m-0 max-h-[40dvh] w-full max-w-none overflow-y-auto rounded-t-3xl border border-linea bg-white p-4 text-tinta shadow-[0_-4px_24px_rgba(0,0,0,0.18)] outline-none backdrop:bg-black/40 sm:inset-0 sm:m-auto sm:h-fit sm:max-h-[90dvh] sm:max-w-md sm:rounded-3xl sm:p-7 sm:shadow-2xl">
-      <div className="flex items-start justify-between gap-3">
-        <h2 className="font-display text-xl sm:text-2xl">¿Qué tipo de compra querés hacer?</h2>
-        <button type="button" aria-label="Cerrar" onClick={() => elegir("cerrado")} className="-mr-1 -mt-1 grid size-10 shrink-0 place-items-center rounded-full text-2xl leading-none hover:bg-fondo-suave">×</button>
-      </div>
-      <div className="mt-3 flex flex-col gap-2">
-        <button type="button" className="boton boton-borde" onClick={() => elegir("mayorista")}>Compra mayorista (revendedores)</button>
-        <button type="button" className="boton boton-borde" onClick={() => elegir("minorista")}>Compra minorista</button>
+      // El «atrás» de Android o un segundo Escape cierran el diálogo igual: se vuelve a abrir.
+      onClose={(e) => { if (!resuelto.current) e.currentTarget.showModal(); }}
+      className={`fixed inset-0 m-0 h-dvh max-h-none w-full max-w-none overflow-y-auto border-0 bg-linear-to-br from-marca-fuerte to-marca p-0 text-white outline-none transition duration-500 ease-in ${saliendo ? "delay-300 -translate-y-full" : ""}`}>
+      <div className="flex min-h-full flex-col items-center justify-center px-5 py-10">
+        <span className="grid size-20 place-items-center rounded-full bg-white shadow-xl"><Image src={isotipo} alt="" width={56} height={56} /></span>
+        <p className="mt-3 font-display text-4xl tracking-tight sm:text-5xl">Isuwaya</p>
+        {saliendo ? (
+          <p role="status" className="mt-2 animate-[sube_0.3s_ease-out] text-xl text-white/90">minorista · ¡Bienvenido!</p>
+        ) : (
+          <>
+            <h2 className="mt-6 text-center font-display text-2xl sm:text-3xl">¿Cómo querés comprar?</h2>
+            <div className="mt-8 grid w-full max-w-2xl gap-4 sm:grid-cols-2">
+              <button type="button" className={`${opcion} border-white bg-white text-marca-fuerte`} onClick={() => elegir("minorista")}>
+                <span className="font-display text-2xl">Compra minorista</span>
+                <span className="text-sm text-tinta-suave">Para vos, por unidad</span>
+              </button>
+              <button type="button" className={`${opcion} border-white/70 text-white hover:bg-white/10`} onClick={() => elegir("mayorista")}>
+                <span className="font-display text-2xl">Compra mayorista</span>
+                <span className="text-sm text-white/85">Para revendedores</span>
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </dialog>
   );
