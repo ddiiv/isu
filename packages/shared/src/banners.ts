@@ -34,8 +34,10 @@ export const NOMBRE_PRODUCTO_AUTO: Record<ProductoAuto, string> = {
 };
 
 /** Una dirección de esta tienda (/mujer, /producto/remera…): nunca otro sitio. */
-export const RutaTienda = z.string().trim().max(300)
-  .regex(/^\/([^/\\\s]|$)[^\s\\]*$/, "Una dirección de esta tienda, que empiece con / (por ejemplo /mujer o /packs)");
+// «/https://www.isuwaya.com/ruleta» (la dirección entera pegada con una / adelante) se pasa a «/ruleta».
+const sinDominio = (v: string) => v.replace(/^\/(?:https?:\/*)?(?:www\.)?isuwaya\.com(?=[/?#]|$)\/*/i, "/");
+export const RutaTienda = z.string().trim().max(300).overwrite(sinDominio)
+  .regex(/^\/(?!https?:|www\.)([^/\\\s]|$)[^\s\\]*$/i, "Una dirección de esta tienda, que empiece con / (por ejemplo /mujer o /packs)");
 
 // El paquete no carga los tipos del navegador ni de Node: sólo lo que se usa de URL (como en seo.ts).
 declare const URL: new (url: string) => { protocol: string; username: string; password: string; hostname: string };
@@ -50,7 +52,7 @@ export function esEnlaceExterno(e: string | null | undefined): e is string {
   } catch { return false; }
 }
 /** A dónde lleva el banner entero: una página de la tienda o otro sitio (los botones, sólo de la tienda). */
-export const EnlaceBanner = z.string().trim().max(500).refine((v) => RutaTienda.safeParse(v).success || esEnlaceExterno(v),
+export const EnlaceBanner = z.string().trim().max(500).overwrite(sinDominio).refine((v) => RutaTienda.safeParse(v).success || esEnlaceExterno(v),
   "Una página de la tienda que empiece con / (por ejemplo /mujer) o de otro sitio que empiece con https://");
 
 export const BotonBanner = z.object({

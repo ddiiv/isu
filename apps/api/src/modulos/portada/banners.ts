@@ -1,6 +1,6 @@
 import type pg from "pg";
 import {
-  conVariables, formatearPesos, leerPacks, maxPorcentajePack, type BannerPublico, type BotonBanner, type EtiquetaPublica, type ProductoAuto, type ProductoBanner,
+  conVariables, EnlaceBanner, formatearPesos, leerPacks, maxPorcentajePack, RutaTienda, type BannerPublico, type BotonBanner, type EtiquetaPublica, type ProductoAuto, type ProductoBanner,
   type VariablesBanner,
 } from "@isu/shared";
 import type { Descuentos } from "../../lib/descuentos.js";
@@ -97,11 +97,15 @@ export async function armarBanner(pool: pg.Pool, desc: Descuentos, b: FilaBanner
       id: b.id, alt: alt ?? "", foto: b.foto ? { clave: b.foto, ancho: b.foto_ancho, alto: b.foto_alto } : null,
       fotoMovil: b.foto_movil ? { clave: b.foto_movil, ancho: b.movil_ancho, alto: b.movil_alto } : null,
       titulo: titulo ?? null, texto: texto ?? null, etiqueta: etiqueta ?? null,
-      botones: b.botones.map((x, i) => ({ ...x, texto: botones[i]! })),
+      // Lo guardado antes de endurecer RutaTienda se corrige acá (o se saca): si no, no se lee toda la portada.
+      botones: b.botones.flatMap((x, i) => {
+        const enlace = RutaTienda.safeParse(x.enlace).data;
+        return enlace ? [{ ...x, enlace, texto: botones[i]! }] : [];
+      }),
       fondo: b.fondo, alineacion: b.alineacion, producto,
       etiquetas: !b.titulo && b.foto ? await etiquetasDeBanner(pool, desc, b) : [],
       // El banner entero lleva a un lado sólo si no tiene botones ni producto (no se anidan links).
-      enlace: b.botones.length || producto ? null : b.enlace,
+      enlace: b.botones.length || producto ? null : EnlaceBanner.safeParse(b.enlace).data ?? null,
     },
   };
 }

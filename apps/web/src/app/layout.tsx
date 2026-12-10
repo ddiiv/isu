@@ -17,7 +17,7 @@ import { Hidratado } from "@/components/Hidratado";
 import { ProveedorCarrito } from "@/components/carrito/Carrito";
 import { CajonCarrito } from "@/components/carrito/CajonCarrito";
 import { obtenerCategorias, obtenerConfig, obtenerMenu } from "@/lib/api";
-import { SITIO } from "@/lib/sitio";
+import { OG, SITIO } from "@/lib/sitio";
 import { preconnect } from "react-dom";
 
 const CDN_FOTOS = (process.env.NEXT_PUBLIC_CDN_IMAGENES ?? "").split(",")[0]?.trim();
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   description: SITIO.descripcion,
   applicationName: SITIO.nombre,
   alternates: { canonical: "/" },
-  openGraph: { type: "website", locale: "es_AR", siteName: SITIO.nombre, url: "/" },
+  openGraph: OG,
   twitter: { card: "summary_large_image" },
   robots: { index: true, follow: true, "max-image-preview": "large" },
   formatDetection: { telephone: false },

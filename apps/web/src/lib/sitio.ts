@@ -15,3 +15,7 @@ export const RUTAS_RESERVADAS = new Set([
   "checkout", "cuenta", "ingresar", "registro", "producto", "api", "admin", "ayuda", "envios",
   "nuevos", "destacados", "outfits", "mayorista", "venta-por-mayor", "contacto", "nosotros",
 ]);
+
+/* Open Graph de todas las páginas. «./» es la ruta de la página que se está viendo. Una página que define
+   su propio openGraph reemplaza el del layout entero: tiene que partir de éste. */
+export const OG = { type: "website", locale: "es_AR", siteName: SITIO.nombre, url: "./" } as const;

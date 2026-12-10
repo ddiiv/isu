@@ -4,6 +4,7 @@ import { descripcionProducto, fotoPortada, tituloProducto, jsonLdProducto, leerR
 import { obtenerConfig, obtenerProducto, obtenerResenas } from "@/lib/api";
 import { src } from "@/lib/fotos";
 import { contextoSeo } from "@/lib/seo";
+import { OG } from "@/lib/sitio";
 import { Migas } from "@/components/Migas";
 import { JsonLd } from "@/components/JsonLd";
 import { FichaProducto } from "@/components/FichaProducto";
@@ -38,12 +39,12 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   if (!r) return {};
   const { p, pack } = r;
   const foto = fotoPortada(p);
-  const imagenes = foto ? [{ url: src(foto, 1200), width: foto.ancho ?? undefined, height: foto.alto ?? undefined, alt: foto.alt ?? p.nombre }] : undefined;
+  const imagenes = foto ? [{ url: src(foto, 1200), width: foto.ancho ?? undefined, height: foto.alto ?? undefined, alt: foto.alt ?? p.nombre }] : "/opengraph-image"; // sin foto, la del sitio (la del layout no se hereda)
   if (pack) {
     const titulo = `Pack x${pack} ${p.nombre}`;
     const descripcion = `Armá tu pack de ${p.nombre}: de ${config.packs.minimo} a ${config.packs.maximo} unidades con tus talles y colores, hasta ${maxPorcentajePack(config.packs)}% OFF.`;
     // Todas las cantidades son la misma oferta: Google indexa la del mínimo.
-    return { title: titulo, description: descripcion, alternates: { canonical: rutaPack(p.slug, config.packs.minimo) }, openGraph: { type: "website", title: titulo, description: descripcion, url: rutaPack(p.slug, pack), images: imagenes } };
+    return { title: titulo, description: descripcion, alternates: { canonical: rutaPack(p.slug, config.packs.minimo) }, openGraph: { ...OG, title: titulo, description: descripcion, url: rutaPack(p.slug, pack), images: imagenes } };
   }
   const descripcion = descripcionProducto(p, contextoSeo(config));
   const titulo = tituloProducto(p);
@@ -51,7 +52,7 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
     title: titulo,
     description: descripcion,
     alternates: { canonical: `/producto/${p.slug}` },
-    openGraph: { type: "website", title: titulo, description: descripcion, url: `/producto/${p.slug}`, images: imagenes },
+    openGraph: { ...OG, title: titulo, description: descripcion, url: `/producto/${p.slug}`, images: imagenes },
   };
 }
 

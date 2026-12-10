@@ -8,7 +8,7 @@ import { Grilla } from "@/components/Grilla";
 import { Foto } from "@/components/Foto";
 import { decimal } from "@/components/Estrellas";
 import { IconoBanco, IconoCamion, IconoFlecha, IconoLocal, IconoTarjeta } from "@/components/iconos";
-import { SITIO } from "@/lib/sitio";
+import { OG, SITIO } from "@/lib/sitio";
 import { JsonLd } from "@/components/JsonLd";
 import { contextoSeo } from "@/lib/seo";
 import { maxPorcentajePack, envioYDevolucion, descripcionInicio } from "@isu/shared";
@@ -24,7 +24,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const description = descripcionInicio(categorias.map((c) => c.nombre), ctx);
   // Con un evento vigente, el título del inicio suma sus palabras clave (sin pasar de lo que Google muestra).
   const title = config.evento ? { absolute: `${SITIO.nombre} · Ropa urbana y casual · Ofertas de ${config.evento.nombre}` } : undefined;
-  return { ...(title ? { title } : {}), description, openGraph: { description } };
+  return { ...(title ? { title } : {}), description, openGraph: { ...OG, description } };
 }
 
 const FONDOS = ["bg-marca", "bg-tinta", "bg-ahorro"];

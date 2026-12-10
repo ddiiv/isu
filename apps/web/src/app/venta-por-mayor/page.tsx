@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { obtenerConfig } from "@/lib/api";
+import { obtenerCategorias, obtenerConfig } from "@/lib/api";
 import { Migas } from "@/components/Migas";
 import { IconoWhatsapp } from "@/components/iconos";
 import { localidades } from "@/lib/contacto";
@@ -16,14 +16,14 @@ import { SITIO } from "@/lib/sitio";
  * mayor van por la tienda mayorista. Ni mínimos ni precios inventados.
  */
 export const metadata: Metadata = {
-  title: "Venta por mayor",
-  description: `¿Tenés un local o revendés ropa? Hacé tu pedido en la tienda mayorista de ${SITIO.nombre}: fabricamos ropa urbana y casual para mujer, hombre y niños.`,
+  title: "Ropa por mayor en Flores, de fábrica",
+  description: `Ropa por mayor en Flores, de fábrica: ${SITIO.nombre} hace ropa urbana y casual para mujer, hombre y niños. Pedido online y envíos a todo el país.`,
   alternates: { canonical: "/venta-por-mayor" },
 };
 export const revalidate = 300;
 
 export default async function VentaPorMayor() {
-  const config = await obtenerConfig();
+  const [config, categorias] = await Promise.all([obtenerConfig(), obtenerCategorias()]);
   const donde = localidades(config.locales);
   return (
     <div className="contenedor pt-8">
@@ -54,6 +54,22 @@ export default async function VentaPorMayor() {
           <a href={`https://wa.me/${config.whatsapp}`} className="boton-borde mt-4"><IconoWhatsapp className="size-5" /> Escribinos</a>
         </section>
       </div>
+
+      <section className="mt-14 max-w-3xl space-y-4 text-lg text-tinta-suave">
+        <h2 className="text-3xl text-tinta">Ropa para revender, directo de fábrica</h2>
+        <p>Si buscás ropa por mayor en Flores, en {SITIO.nombre} le comprás a quien la diseña y la fabrica: sin intermediarios y con talles reales y cumplidos.</p>
+        <p>Antes de armar tu pedido podés ver qué hacemos en cada categoría:</p>
+        <ul className="space-y-2">
+          {categorias.map((c) => (
+            <li key={c.id}>
+              <Link href={`/${c.slug}`} className="font-bold text-marca underline underline-offset-2">Ropa de {c.nombre.toLowerCase()}</Link>
+              {c.hijas.map((h) => (
+                <span key={h.id}> · <Link href={`/${c.slug}/${h.slug}`} className="underline underline-offset-2">{h.nombre}</Link></span>
+              ))}
+            </li>
+          ))}
+        </ul>
+      </section>
 
       <p className="mt-14 text-tinta-suave">¿Comprás para vos? <Link href="/" className="font-bold text-marca underline underline-offset-2">Seguí en la tienda minorista</Link>.</p>
     </div>

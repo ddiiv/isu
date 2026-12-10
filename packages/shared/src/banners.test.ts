@@ -28,6 +28,16 @@ describe("links de los banners: sólo páginas de esta tienda", () => {
       expect(RutaTienda.safeParse(r).success, r).toBe(false);
     }
   });
+  it("la dirección entera de isuwaya.com con una / adelante queda en la ruta; otras se rechazan", () => {
+    expect(RutaTienda.parse("/https://www.isuwaya.com/ruleta")).toBe("/ruleta");
+    expect(RutaTienda.parse("/www.isuwaya.com")).toBe("/");
+    expect(EnlaceBanner.parse("/https://isuwaya.com/packs?x=1")).toBe("/packs?x=1");
+    for (const r of ["/https://evil.com", "/http:evil.com", "/www.evil.com", "/https://isuwaya.com.evil.com"]) {
+      expect(RutaTienda.safeParse(r).success, r).toBe(false);
+    }
+    // Las barras de más no pueden terminar en «//otro-sitio».
+    expect(RutaTienda.parse("/https://isuwaya.com//evil.com")).toBe("/evil.com");
+  });
   it("un botón: texto, link y estilo (relleno por defecto)", () => {
     expect(BotonBanner.parse({ texto: " Ver packs ", enlace: "/packs" })).toEqual({ texto: "Ver packs", enlace: "/packs", estilo: "lleno" });
     expect(BotonBanner.safeParse({ texto: "", enlace: "/packs" }).success).toBe(false);

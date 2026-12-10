@@ -47,7 +47,7 @@ export function TarjetaProducto({
         </div>
         {!elegido && p.fotoHover && (
           <div className="absolute inset-0 opacity-0 transition-opacity duration-500 ease-suave group-hover:opacity-100">
-            <Foto foto={p.fotoHover} alt={p.nombre} sizes="(min-width:1024px) 25vw, 50vw" className="scale-[1.04] transition-transform duration-700 ease-suave group-hover:scale-100" />
+            <Foto foto={p.fotoHover} alt="" sizes="(min-width:1024px) 25vw, 50vw" className="scale-[1.04] transition-transform duration-700 ease-suave group-hover:scale-100" />
           </div>
         )}
         <div className="absolute left-2 top-2 flex flex-col items-start gap-1">

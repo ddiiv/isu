@@ -16,7 +16,7 @@ export function Foto({
       src={src(foto)}
       srcSet={srcSet(foto)}
       sizes={sizes}
-      alt={foto.alt && foto.alt !== alt ? `${alt} · ${foto.alt}` : alt}
+      alt={alt && foto.alt && foto.alt !== alt ? `${alt} · ${foto.alt}` : alt}
       width={foto.ancho ?? 1000}
       height={foto.alto ?? 1250}
       loading={prioridad ? "eager" : "lazy"}
