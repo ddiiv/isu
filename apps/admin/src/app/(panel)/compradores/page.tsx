@@ -38,7 +38,7 @@ export default function Compradores() {
         <>
           {tabla("Totales", periodos.map(([nombre, desde]) => [nombre, (e) => total(e, desde)]))}
           {tabla("Día", dias.map((dia) => [dia.split("-").reverse().join("/"), (e) => datos.filas.find((f) => f.dia === dia && f.evento === e)?.n ?? 0]))}
-          <p className="text-sm text-tinta-tenue">«Entradas a mayorista» cuenta cada intento (desde el cartel o desde un link). No se cuentan los bots.</p>
+          <p className="text-sm text-tinta-tenue">«Entradas a mayorista» cuenta cada intento (desde el cartel o desde un link). Se descartan los bots conocidos; es un número orientativo.</p>
         </>
       )}
     </>

@@ -21,7 +21,7 @@ export async function rutasComprador(app: FastifyInstance, deps: { pool: pg.Pool
 
   api.post("/v1/medir", { schema: { body: MedicionComprador } }, async (req, reply) => {
     if (!esBot(req.headers["user-agent"])) {
-      await frenar(deps.redis, "medir", ipDe(req, deps.env.INTERNO_TOKEN), 60, 600);
+      await frenar(deps.redis, "medir", ipDe(req, deps.env.INTERNO_TOKEN), 600, 600);
       await deps.pool.query(
         `INSERT INTO tienda.comprador_diario (dia, evento, n) VALUES (${HOY}, $1, 1)
          ON CONFLICT (dia, evento) DO UPDATE SET n = comprador_diario.n + 1`, [req.body.evento]);

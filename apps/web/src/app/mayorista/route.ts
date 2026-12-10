@@ -13,7 +13,7 @@ import { destinoMayorista } from "@/lib/mayorista";
 export const dynamic = "force-dynamic";
 
 export function GET(req: NextRequest) {
-  if (req.method === "GET" && !req.headers.get("sec-purpose")?.includes("prefetch")) {
+  if (req.method === "GET" && !["sec-purpose", "purpose"].some((h) => req.headers.get(h)?.includes("prefetch")) && !req.headers.get("next-router-prefetch")) {
     after(() => aLaApi(req, "/v1/medir", { metodo: "POST", cuerpo: JSON.stringify({ evento: "entro_mayorista" }), tipo: "application/json" }).catch(() => {}));
   }
   return NextResponse.redirect(destinoMayorista(), { status: 302, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
