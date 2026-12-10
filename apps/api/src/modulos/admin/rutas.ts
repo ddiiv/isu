@@ -55,6 +55,13 @@ const Pagina = z.coerce.number().int().min(1).max(10_000).default(1);
 const POR_PAGINA = 50;
 const ESTADOS_ENTREGA = ["listo_para_retirar", "retirado", "enviado", "entregado"] as const;
 
+// Etapas que agrupan varios estados en el filtro de pedidos.
+const ETAPAS: Record<string, string[]> = {
+  cobrados: ["pagado", "pagado_tarde", "listo_para_retirar"],
+  enviados: ["enviado"],
+  recibidos: ["entregado", "retirado"],
+};
+
 export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const { pool } = deps;
@@ -107,17 +114,20 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
   });
 
   // ── Pedidos ──────────────────────────────────────────────────────
-  api.get("/v1/admin/pedidos", { schema: { querystring: z.object({ estado: z.string().regex(/^[a-z_]{3,30}$/).optional(), q: z.string().trim().max(80).optional(), pagina: Pagina }).strict() } }, async (req) => {
+  api.get("/v1/admin/pedidos", { schema: { querystring: z.object({ estado: z.string().regex(/^[a-z_]{3,30}$/).optional(), envio: z.string().regex(/^[a-z_]{3,20}$/).optional(), pago: z.string().regex(/^[a-z]{3,20}$/).optional(), q: z.string().trim().max(80).optional(), pagina: Pagina }).strict() } }, async (req) => {
     const a = await exigir(pool, req);
     await registrarAcceso(pool, deps.redis, a, "pedidos", req.query.q ? `buscar:${req.query.q.slice(0, 40)}` : `${req.query.estado ?? "todos"}:${req.query.pagina}`, ip(req));
-    const { estado, q, pagina } = req.query;
+    const { estado, envio, pago, q, pagina } = req.query;
     const filtro: string[] = ["estado NOT IN ('reservando')"];
     const params: unknown[] = [];
-    if (estado) { params.push(estado); filtro.push(`estado = $${params.length}`); }
+    if (estado) { params.push(ETAPAS[estado] ?? [estado]); filtro.push(`estado = ANY($${params.length})`); }
+    if (envio === "retiro") filtro.push("entrega = 'retiro'");
+    else if (envio) { params.push(envio); filtro.push(`entrega = 'envio' AND transporte = $${params.length}`); }
+    if (pago) { params.push(pago); filtro.push(`medio_pago = $${params.length}`); }
     if (q) { params.push(`%${q.replace(/[%_\\]/g, "\\$&")}%`); filtro.push(`(numero ILIKE $${params.length} OR email ILIKE $${params.length} OR (nombre || ' ' || apellido) ILIKE $${params.length} OR dni ILIKE $${params.length})`); }
     params.push(POR_PAGINA, (pagina - 1) * POR_PAGINA);
     const { rows } = await pool.query(
-      `SELECT numero, estado, medio_pago AS "medioPago", entrega, total, nombre, apellido, email, creado_en AS "creadoEn", vence_en AS "venceEn", pagado_en AS "pagadoEn", origen,
+      `SELECT numero, estado, medio_pago AS "medioPago", entrega, transporte, total, nombre, apellido, email, creado_en AS "creadoEn", vence_en AS "venceEn", pagado_en AS "pagadoEn", origen,
               count(*) OVER()::int AS "totalFilas"
          FROM tienda.pedidos WHERE ${filtro.join(" AND ")} ORDER BY creado_en DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
     return { pedidos: rows.map(({ totalFilas: _t, ...r }) => r), total: rows[0]?.totalFilas ?? 0, porPagina: POR_PAGINA };
