@@ -4,7 +4,8 @@ import type pg from "pg";
 import type { Redis } from "ioredis";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { PDFDocument, StandardFonts, type PDFFont } from "pdf-lib";
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { LOGO_ISUWAYA_PNG_BASE64 } from "./logo-isuwaya.js";
 import { CP, NOMBRE_TRANSPORTE, type TransporteTienda } from "@isu/shared";
 import { ErrorTransporte, telefonoWhatsapp, type Paquete, type Transportes } from "@isu/envios";
 import type { Almacen } from "@isu/almacen";
@@ -83,6 +84,41 @@ function envolver(texto: string, font: PDFFont, size: number, max: number): stri
     if (linea) salida.push(linea);
   }
   return salida;
+}
+
+// Code 39: cada carácter son 9 elementos (barra/espacio alternados, 3 anchos). Sin dependencias, escaneable.
+const CODE39: Record<string, string> = {
+  "0": "NNNWWNWNN", "1": "WNNWNNNNW", "2": "NNWWNNNNW", "3": "WNWWNNNNN", "4": "NNNWWNNNW",
+  "5": "WNNWWNNNN", "6": "NNWWWNNNN", "7": "NNNWNNWNW", "8": "WNNWNNWNN", "9": "NNWWNNWNN",
+  A: "WNNNNWNNW", B: "NNWNNWNNW", C: "WNWNNWNNN", D: "NNNNWWNNW", E: "WNNNWWNNN", F: "NNWNWWNNN",
+  G: "NNNNNWWNW", H: "WNNNNWWNN", I: "NNWNNWWNN", J: "NNNNWWWNN", K: "WNNNNNNWW", L: "NNWNNNNWW",
+  M: "WNWNNNNWN", N: "NNNNWNNWW", O: "WNNNWNNWN", P: "NNWNWNNWN", Q: "NNNNNNWWW", R: "WNNNNNWWN",
+  S: "NNWNNNWWN", T: "NNNNWNWWN", U: "WWNNNNNNW", V: "NWWNNNNNW", W: "WWWNNNNNN", X: "NWNNWNNNW",
+  Y: "WWNNWNNNN", Z: "NWWNWNNNN", "-": "NWNNNNWNW", ".": "WWNNNNWNN", " ": "NWWNNNNWN",
+  "*": "NWNNWNNWN", $: "NWNWNWNNN", "/": "NWNWNNNWN", "+": "NWNNNWNWN", "%": "NNNWNWNWN",
+};
+// Self-check: todo patrón Code 39 son 9 elementos con exactamente 3 anchos.
+for (const [c, p] of Object.entries(CODE39)) {
+  if (p.length !== 9 || [...p].filter((x) => x === "W").length !== 3) throw new Error(`Code39 inválido: ${c}`);
+}
+
+/** Dibuja un código de barras Code 39 de `texto` ocupando `ancho`, con los dígitos legibles debajo. */
+function dibujarCode39(pagina: PDFPage, texto: string, font: PDFFont, x: number, y: number, ancho: number, alto: number) {
+  const limpio = texto.toUpperCase().replace(/[^0-9A-Z \-.$/+%]/g, "");
+  const cadena = `*${limpio}*`;
+  const elems: { u: number; tinta: boolean }[] = [];
+  [...cadena].forEach((c, i) => {
+    [...(CODE39[c] ?? "NWNNNNWNW")].forEach((e, j) => elems.push({ u: e === "W" ? 3 : 1, tinta: j % 2 === 0 }));
+    if (i < cadena.length - 1) elems.push({ u: 1, tinta: false }); // espacio entre caracteres
+  });
+  const unidad = ancho / elems.reduce((s, e) => s + e.u, 0);
+  let cx = x;
+  for (const e of elems) {
+    if (e.tinta) pagina.drawRectangle({ x: cx, y, width: e.u * unidad, height: alto, color: rgb(0, 0, 0) });
+    cx += e.u * unidad;
+  }
+  const w = font.widthOfTextAtSize(limpio, 9);
+  pagina.drawText(limpio, { x: x + (ancho - w) / 2, y: y - 11, size: 9, font });
 }
 
 export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdmin) {
@@ -386,10 +422,15 @@ export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdm
       direccion: { calle: string; numero: string; piso?: string; cp: string; localidad: string; provincia: string; indicaciones?: string } | null;
       local_retiro: string | null; transporte: string | null; servicio: string | null;
       sucursal: { nombre?: string; direccion?: string } | null; bolsa: string | null; prendas: number; seguimiento: string | null;
+      pesoG: string | null; alto: string | null; ancho: string | null; largo: string | null; valor: string | null; fecha: string;
     }>(
       `SELECT p.numero, p.nombre, p.apellido, p.telefono, p.entrega, p.direccion, p.local_retiro,
               p.transporte, p.servicio_envio AS servicio, p.sucursal_envio AS sucursal,
               p.paquete_envio->>'bolsa' AS bolsa,
+              (p.paquete_envio->>'pesoGramos')::numeric AS "pesoG", (p.paquete_envio->>'altoCm')::numeric AS alto,
+              (p.paquete_envio->>'anchoCm')::numeric AS ancho, (p.paquete_envio->>'largoCm')::numeric AS largo,
+              (p.paquete_envio->>'valorDeclarado')::numeric AS valor,
+              to_char(COALESCE(e.despachado_en, p.pagado_en, now()) AT TIME ZONE 'America/Argentina/Buenos_Aires', 'DD/MM/YYYY') AS fecha,
               (SELECT COALESCE(sum(cantidad), 0)::int FROM tienda.pedido_items i WHERE i.pedido_id = p.id) AS prendas,
               e.seguimiento
          FROM tienda.pedidos p LEFT JOIN tienda.envios e ON e.pedido_id = p.id AND e.activo
@@ -406,14 +447,30 @@ export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdm
     const linea = (txt: string, size: number, font: PDFFont = normal) => {
       for (const l of envolver(txt, font, size, ANCHO)) { y -= size * 1.25; pagina.drawText(l, { x: M, y, size, font }); }
     };
-    linea("DE: Isuwaya · Bacacay 3231, Flores, CABA", 8);
-    y -= 8;
+    // Cabecera de marca: isotipo + wordmark Isuwaya + dirección, con una línea divisoria.
+    const MARCA = rgb(0.16, 0.36, 0.52);
+    const logo = await pdf.embedPng(Buffer.from(LOGO_ISUWAYA_PNG_BASE64, "base64"));
+    const LOGO = 30;
+    pagina.drawImage(logo, { x: M, y: 425.2 - M - LOGO, width: LOGO, height: LOGO });
+    pagina.drawText("Isuwaya", { x: M + LOGO + 8, y: 425.2 - M - LOGO + 9, size: 19, font: negrita, color: MARCA });
+    y = 425.2 - M - LOGO - 2;
+    linea("Bacacay 3231, Flores, CABA", 8);
+    y -= 5;
+    pagina.drawLine({ start: { x: M, y }, end: { x: M + ANCHO, y }, thickness: 1, color: MARCA });
+    y -= 6;
     linea(p.numero, 26, negrita);
     const transp = p.entrega === "retiro" ? "RETIRA EN EL LOCAL"
       : p.transporte === "moto" ? "MOTO" : p.transporte === "estandar" ? "ENVÍO ESTÁNDAR"
       : (NOMBRE_TRANSPORTE[p.transporte as TransporteTienda] ?? p.transporte ?? "").toUpperCase();
     if (transp) linea(transp, 12, negrita);
     if (p.seguimiento) linea(`Seguimiento: ${p.seguimiento}`, 9);
+    const paq: string[] = [];
+    if (Number(p.pesoG) > 0) paq.push(`Peso ${(Number(p.pesoG) / 1000).toFixed(2)} kg`);
+    if (Number(p.alto) > 0 && Number(p.ancho) > 0 && Number(p.largo) > 0) paq.push(`${Math.ceil(Number(p.alto))}×${Math.ceil(Number(p.ancho))}×${Math.ceil(Number(p.largo))} cm`);
+    if (paq.length) linea(paq.join(" · "), 9);
+    const paq2 = [`Fecha ${p.fecha}`, "Bulto 1 de 1"];
+    if (Number(p.valor) > 0) paq2.unshift(`Valor declarado $${Math.round(Number(p.valor) / 100).toLocaleString("es-AR")}`);
+    linea(paq2.join(" · "), 9);
     y -= 12;
     linea("PARA:", 9);
     linea(`${p.nombre} ${p.apellido}`.trim(), 18, negrita);
@@ -428,6 +485,9 @@ export async function rutasEnviosAdmin(app: FastifyInstance, deps: DepsEnviosAdm
     }
     y -= 12;
     linea(`${p.prendas} ${p.prendas === 1 ? "prenda" : "prendas"}${p.bolsa ? ` · bolsa ${p.bolsa}` : ""}`, 12, negrita);
+
+    // Código de barras del número de pedido, fijo al pie para escanear al despachar.
+    dibujarCode39(pagina, p.numero, normal, M, M + 13, ANCHO, 34);
 
     await auditar(pool, a, "imprimir_rotulo", "pedido", null, { numero: p.numero }, ip(req));
     reply.header("content-type", "application/pdf");

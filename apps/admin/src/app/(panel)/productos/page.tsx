@@ -1,8 +1,8 @@
 "use client";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
-import { api, fotoUrl, pesos, useDatos } from "@/lib/api";
+import { Suspense, useEffect, useRef, useState } from "react";
+import { api, ErrorApi, fotoUrl, pesos, useDatos } from "@/lib/api";
 import { Boton, Cargando, claseEntrada, Insignia, Mensaje, Paginador, Titulo, useAviso } from "@/components/ui";
 import { puede, useYo } from "@/components/Marco";
 import { CatalogoWhatsapp } from "@/components/CatalogoWhatsapp";
@@ -12,6 +12,74 @@ const FILTROS: Array<[string, string]> = [
   ["todos", "Todos"], ["visibles", "Publicados"], ["ocultos", "Ocultos"], ["destacados", "Destacados"], ["nuevos", "Nuevos"], ["packs", "Se venden en pack"], ["sin_descripcion", "Sin descripción"], ["sin_seo", "Sin título SEO"],
   ["sin_medidas", "Sin peso o medidas"], ["sin_fotos", "Sin fotos"], ["agotados", "Agotados"], ["de_baja", "Dados de baja en Stocker"], ["eliminados", "Eliminados"],
 ];
+
+type MuestraSeo = { id: number; nombre: string; descripcion?: string; seoTitulo?: string; seoDescripcion?: string; largos?: { seoTitulo: number; seoDescripcion: number }; error?: string };
+type EstadoSeo = { corriendo: boolean; total?: number; hechos?: number; guardados?: number; saltados?: number; errores?: number };
+
+/** Descripción y SEO con IA: una muestra sin guardar, y la corrida real con progreso. */
+function SeoIa({ aviso }: { aviso: ReturnType<typeof useAviso> }) {
+  const [muestra, setMuestra] = useState<MuestraSeo[] | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [estado, setEstado] = useState<EstadoSeo | null>(null);
+  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
+  const parar = () => { if (timer.current) clearInterval(timer.current); timer.current = null; };
+  useEffect(() => parar, []);
+
+  function seguir() {
+    parar();
+    timer.current = setInterval(() => {
+      // Un error de red aislado no frena el seguimiento: solo corriendo:false.
+      api<EstadoSeo>("catalogo/seo/estado").then((e) => { setEstado(e); if (!e.corriendo) parar(); }, () => undefined);
+    }, 4000);
+  }
+  // Al montar: si hay una corrida en curso (recarga de la página), retomar el seguimiento.
+  useEffect(() => {
+    api<EstadoSeo>("catalogo/seo/estado").then((e) => { if (e.corriendo) { setEstado(e); seguir(); } }, () => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  async function ver() {
+    setCargando(true);
+    try { setMuestra((await api<{ items: MuestraSeo[] }>("catalogo/seo/muestra?n=3")).items); } catch (e) { aviso.error(e); } finally { setCargando(false); }
+  }
+  async function generar() {
+    try {
+      const r = await api<{ total: number }>("catalogo/seo/generar", { metodo: "POST", cuerpo: {} });
+      setEstado({ corriendo: true, total: r.total, hechos: 0, guardados: 0, errores: 0 });
+      aviso.ok(`Arrancó: ${r.total} productos`);
+      seguir();
+    } catch (e) {
+      if (e instanceof ErrorApi && e.status === 409) { aviso.ok("Ya hay una generación en curso."); seguir(); } else aviso.error(e);
+    }
+  }
+  return (
+    <div className="mb-4 rounded border border-linea p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <Boton variante="borde" disabled={cargando} onClick={() => void ver()}>{cargando ? "Generando muestra…" : "Ver muestra IA (3)"}</Boton>
+        <Boton variante="borde" onClick={() => void generar()}>Generar descripciones y SEO faltantes</Boton>
+        {estado && (estado.corriendo
+          ? <span>{estado.hechos ?? 0}/{estado.total ?? 0} (guardados {estado.guardados ?? 0}, errores {estado.errores ?? 0})</span>
+          : <span>Listo: {estado.hechos ?? 0}/{estado.total ?? 0}, guardados {estado.guardados ?? 0}, saltados {estado.saltados ?? 0}, errores {estado.errores ?? 0}</span>)}
+      </div>
+      {muestra && (
+        <div className="mt-3 grid gap-3 md:grid-cols-3">
+          {muestra.length === 0 && <p>No falta ninguno.</p>}
+          {muestra.map((m) => (
+            <div key={m.id} className="rounded border border-linea p-2">
+              <p className="font-medium">{m.nombre}</p>
+              {m.error ? <p className="text-red-700">{m.error}</p> : (
+                <>
+                  <p className="mt-1">{m.descripcion}</p>
+                  <p className="mt-1"><b>Título ({m.largos?.seoTitulo}):</b> {m.seoTitulo}</p>
+                  <p className="mt-1"><b>Meta ({m.largos?.seoDescripcion}):</b> {m.seoDescripcion}</p>
+                </>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Productos() {
   const yo = useYo();
@@ -105,6 +173,7 @@ function Productos() {
           <Boton variante="borde" onClick={() => api("sincronizar-catalogo", { metodo: "POST" }).then(() => aviso.ok("Se pidió el catálogo a Stocker: en un minuto está al día."), aviso.error)}>Traer cambios de Stocker</Boton>
         </span>
       )}>Productos</Titulo>
+      {operador && <SeoIa aviso={aviso} />}
       <div className="mb-4 flex flex-wrap gap-2">
         <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); ir({ q, pagina: null }); }}>
           <input className={`${claseEntrada} w-64`} placeholder="Nombre o artículo" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar" />

@@ -22,6 +22,7 @@ import type { ServicioPedidos } from "../pedidos/servicio.js";
 import { ARGON_ADMIN } from "./ingreso.js";
 import { rutasGuiasAdmin } from "./talles.js";
 import { auditar, exigir, registrarAcceso, type Admin } from "./sesion.js";
+import { clienteIa, COLUMNAS_SEO, FALTANTES_SQL, generarUno, type ProductoSeo } from "./seo-ia.js";
 import { AjusteChatbot, AjusteDirecciones, AjusteChatbotIa, AjusteTransportes, EnvioMoto, EnviosEnElDia, OrigenEnvios, PaqueteEnvios } from "@isu/shared";
 
 /*
@@ -1095,6 +1096,107 @@ export async function rutasAdmin(app: FastifyInstance, deps: DepsAdmin) {
     await deps.colas.stocker("catalogo", {}, `catalogo-manual-${Math.floor(Date.now() / 60_000)}`);
     await auditar(pool, a, "sincronizar_catalogo", "catalogo", null, null, ip(req));
     return { ok: true };
+  });
+
+  // ── Descripción y SEO con IA ─────────────────────────────────────
+  const SEO_LOCK = "isu:seo:lock";
+  const SEO_ESTADO = "isu:seo:estado";
+  const SEO_LATIDO_MS = 120_000;
+  const sinIa = () => { if (!deps.env.ANTHROPIC_API_KEY) throw new ErrorHttp(503, "falta_ia", "No hay ANTHROPIC_API_KEY configurada en la API."); return clienteIa(deps.env.ANTHROPIC_API_KEY); };
+  const fotosSeo = async (id: number) => {
+    const { rows } = await pool.query<{ clave: string }>("SELECT clave FROM tienda.fotos WHERE producto_id = $1 ORDER BY (tipo = 'exhibicion') DESC, orden ASC LIMIT 2", [id]);
+    const fotos: Array<{ datos: Buffer }> = [];
+    for (const f of rows) {
+      const datos = await deps.fotos?.leer(`${f.clave}-800.webp`).catch(() => null);
+      if (datos) fotos.push({ datos });
+    }
+    return fotos;
+  };
+
+  api.get("/v1/admin/catalogo/seo/muestra", { schema: { querystring: z.object({ n: z.coerce.number().int().min(1).max(5).default(3) }) } }, async (req) => {
+    await exigir(pool, req, "operador");
+    const cliente = sinIa();
+    const { rows } = await pool.query<ProductoSeo>(`SELECT ${COLUMNAS_SEO} FROM tienda.productos WHERE ${FALTANTES_SQL} ORDER BY id LIMIT $1`, [req.query.n]);
+    // En paralelo: el panel corta a los 30 s.
+    const items = await Promise.all(rows.map(async (p) => {
+      try {
+        const g = await generarUno(cliente, p, await fotosSeo(p.id));
+        return { id: p.id, nombre: p.nombre, ...g, largos: { seoTitulo: g.seoTitulo.length, seoDescripcion: g.seoDescripcion.length } };
+      } catch (e) {
+        return { id: p.id, nombre: p.nombre, error: e instanceof Error ? e.message : String(e) };
+      }
+    }));
+    return { items };
+  });
+
+  api.post("/v1/admin/catalogo/seo/generar", { schema: { body: z.object({ limite: z.number().int().positive().optional() }) } }, async (req) => {
+    const a = await exigir(pool, req, "operador");
+    const cliente = sinIa();
+    const { limite } = req.body;
+    // Candado con latido: vence a los 2 min y cada producto lo renueva, así un reinicio lo libera solo.
+    const token = randomBytes(8).toString("hex");
+    if ((await deps.redis.set(SEO_LOCK, token, "PX", SEO_LATIDO_MS, "NX")) !== "OK") throw new ErrorHttp(409, "ya_corre", "Ya hay una generación en curso.");
+    let total = 0;
+    try {
+      const { rows } = await pool.query<{ n: number }>(`SELECT count(*)::int AS n FROM tienda.productos WHERE ${FALTANTES_SQL}`);
+      total = limite ? Math.min(limite, rows[0]!.n) : rows[0]!.n;
+      await auditar(pool, a, "generar_seo", "catalogo", null, { limite: limite ?? null, total }, ip(req));
+    } catch (e) { await deps.redis.del(SEO_LOCK).catch(() => 0); throw e; }
+
+    const estado = { corriendo: true, total, hechos: 0, guardados: 0, saltados: 0, errores: 0, inicio: new Date().toISOString(), fin: null as string | null, latido: Date.now() };
+    const guardar = async () => {
+      estado.latido = Date.now();
+      await deps.redis.set(SEO_LOCK, token, "PX", SEO_LATIDO_MS).catch(() => null);
+      await deps.redis.set(SEO_ESTADO, JSON.stringify(estado), "EX", 86_400).catch(() => null);
+    };
+    const correr = async () => {
+      try {
+        await guardar();
+        const { rows } = await pool.query<ProductoSeo>(`SELECT ${COLUMNAS_SEO} FROM tienda.productos WHERE ${FALTANTES_SQL} ORDER BY id LIMIT $1`, [total]);
+        for (const p of rows) {
+          try {
+            const g = await generarUno(cliente, p, await fotosSeo(p.id));
+            if (!g.descripcion && !g.seoTitulo && !g.seoDescripcion) estado.saltados++;
+            else {
+              // Llena solo vacíos: nunca toca (ni recorta espacios de) texto existente.
+              await pool.query(
+                `UPDATE tienda.productos SET
+                   descripcion = CASE WHEN NULLIF(btrim(descripcion), '') IS NULL THEN $2 ELSE descripcion END,
+                   seo_titulo = CASE WHEN NULLIF(btrim(seo_titulo), '') IS NULL THEN $3 ELSE seo_titulo END,
+                   seo_descripcion = CASE WHEN NULLIF(btrim(seo_descripcion), '') IS NULL THEN $4 ELSE seo_descripcion END,
+                   actualizado_en = now()
+                 WHERE id = $1`,
+                [p.id, g.descripcion || null, g.seoTitulo || null, g.seoDescripcion || null],
+              );
+              estado.guardados++;
+            }
+          } catch (e) {
+            estado.errores++;
+            app.log.warn({ err: e, productoId: p.id }, "seo-ia: falló un producto");
+          }
+          estado.hechos++;
+          await guardar();
+          await new Promise((r) => setTimeout(r, 400));
+        }
+      } finally {
+        estado.corriendo = false;
+        estado.fin = new Date().toISOString();
+        await guardar();
+        await deps.redis.del(SEO_LOCK).catch(() => 0);
+      }
+    };
+    void correr().catch((e) => app.log.error({ err: e }, "seo-ia: la corrida falló"));
+    return { arranco: true, total };
+  });
+
+  api.get("/v1/admin/catalogo/seo/estado", async (req) => {
+    await exigir(pool, req);
+    sinIa();
+    const s = await deps.redis.get(SEO_ESTADO);
+    if (!s) return { corriendo: false };
+    const e = JSON.parse(s) as { corriendo: boolean; latido?: number };
+    // Sin latido hace más de 2 min: la corrida murió (reinicio).
+    return e.corriendo && Date.now() - (e.latido ?? 0) > SEO_LATIDO_MS ? { ...e, corriendo: false } : e;
   });
 }
 
