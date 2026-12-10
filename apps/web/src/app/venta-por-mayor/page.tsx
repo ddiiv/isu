@@ -58,6 +58,7 @@ export default async function VentaPorMayor() {
       <section className="mt-14 max-w-3xl space-y-4 text-lg text-tinta-suave">
         <h2 className="text-3xl text-tinta">Ropa para revender, directo de fábrica</h2>
         <p>Si buscás ropa por mayor en Flores, en {SITIO.nombre} le comprás a quien la diseña y la fabrica: sin intermediarios y con talles reales y cumplidos.</p>
+        <p>¿Estampás? Mirá las <Link href="/remeras-lisas-para-estampar" className="font-bold text-marca underline underline-offset-2">remeras lisas para estampar</Link>.</p>
         <p>Antes de armar tu pedido podés ver qué hacemos en cada categoría:</p>
         <ul className="space-y-2">
           {categorias.map((c) => (

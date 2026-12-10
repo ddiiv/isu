@@ -24,6 +24,7 @@ export function Footer({ config, categorias }: { config: ConfigPublica; categori
           {config.hayRuleta && <Link href="/ruleta" className="block text-tinta-suave hover:text-marca">Ruleta de descuentos</Link>}
           <Link href="/outfits" className="block text-tinta-suave hover:text-marca">Armá tu outfit</Link>
           <Link href="/venta-por-mayor" className="block text-tinta-suave hover:text-marca">Venta por mayor</Link>
+          <Link href="/remeras-lisas-para-estampar" className="block text-tinta-suave hover:text-marca">Remeras para estampar</Link>
         </nav>
         <nav aria-label="Información legal" className="space-y-2 text-sm">
           <p className="font-bold">Ayuda</p>

@@ -28,7 +28,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ...config.liquidacionTemporadas.map((t) => ({ url: url(`/liquidacion/${t}`), changeFrequency: "daily" as const, priority: 0.6 })),
     ...config.liquidacionEn.map((c) => ({ url: url(`/liquidacion/${c}`), changeFrequency: "daily" as const, priority: 0.6 })),
     // Etapa 13: las que Google puede mostrar como accesos debajo de «Isuwaya».
-    ...["/nosotros", "/contacto", "/venta-por-mayor"].map((p) => ({ url: url(p), changeFrequency: "monthly" as const, priority: 0.5 })),
+    ...["/nosotros", "/contacto", "/venta-por-mayor", "/remeras-lisas-para-estampar"].map((p) => ({ url: url(p), changeFrequency: "monthly" as const, priority: 0.5 })),
     ...["/locales", "/devoluciones", "/terminos", "/privacidad", "/arrepentimiento"].map((p) => ({
       url: url(p), changeFrequency: "monthly" as const, priority: 0.3,
     })),

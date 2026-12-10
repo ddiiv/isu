@@ -13,7 +13,7 @@ export const SITIO = {
 export const RUTAS_RESERVADAS = new Set([
   "terminos", "devoluciones", "privacidad", "arrepentimiento", "locales", "buscar", "carrito",
   "checkout", "cuenta", "ingresar", "registro", "producto", "api", "admin", "ayuda", "envios",
-  "nuevos", "destacados", "outfits", "mayorista", "venta-por-mayor", "contacto", "nosotros",
+  "nuevos", "destacados", "outfits", "mayorista", "venta-por-mayor", "remeras-lisas-para-estampar", "contacto", "nosotros",
 ]);
 
 /* Open Graph de todas las páginas. «./» es la ruta de la página que se está viendo. Una página que define
