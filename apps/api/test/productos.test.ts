@@ -189,10 +189,9 @@ describe("grilla por categoría", () => {
       expect(remeraSlug.fotos[0]).toMatch(/x2aaaa$/);
       // El sitemap declara hasta 5 fotos: las generales entran al final (la guía queda fuera).
       expect(remeraSlug.fotos.slice(-2)).toEqual(["p/qa-gen/manual", "p/qa-gen/colores"]);
-      // Sin ninguna otra foto, la general es la portada (y no hay hover).
+      // Una tarjeta automática nunca es portada: sin prenda ni modelo, no hay foto.
       const j = (await get("/v1/productos?categoria=hombre")).json().productos.find((x: { nombre: string }) => x.nombre === "Jogger qa hombre");
-      expect(j.foto).toMatchObject({ clave: "p/qa-gen/jogger-colores", auto: "colores" });
-      expect(j.fotoHover).toBeNull();
+      expect(j.foto).toBeNull();
       const menu = (await get("/v1/menu")).json().categorias.flatMap((c: { productos: Array<{ slug: string; foto: { clave: string } }> }) => c.productos);
       // El menú sólo muestra 2 por categoría: la remera puede no estar, pero si está, no con una general.
       expect(menu.filter((x: { slug: string }) => x.slug === "remera-qa-oversize").every((x: { foto: { clave: string } }) => !x.foto.clave.startsWith("p/qa-gen/"))).toBe(true);

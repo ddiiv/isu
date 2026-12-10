@@ -26,6 +26,18 @@ const SOLO = /(?:\/| - )solo-(frente|espalda)\s*$/i;
 export const vistaSola = (f: { origen: string | null; alt: string | null }) =>
   (SOLO.exec(f.origen ?? "") ?? SOLO.exec(f.alt ?? ""))?.[1]!.toLowerCase() as "frente" | "espalda" | undefined;
 
+/*
+ * Portada (regla del dueño, tienda y mayorista): la prenda sola de frente; si no hay, una de modelo; si no, ninguna.
+ * Puesto 0 = sola de frente, 1 = modelo u otra foto, 2 = nunca es portada (espaldas y las tarjetas automáticas).
+ */
+const ESPALDA = /(?:\/| - )(?:solo-)?espalda\s*$/i;
+export const puestoPortada = (f: { origen: string | null; alt: string | null }) =>
+  vistaSola(f) === "frente" ? 0 : f.origen?.startsWith("auto/") || ESPALDA.test(f.origen ?? "") || ESPALDA.test(f.alt ?? "") ? 2 : 1;
+/** Lo mismo en SQL. */
+const PUESTO_PORTADA = (a = "") =>
+  `(CASE WHEN COALESCE(${a}origen, '') ~* '(/| - )solo-frente[[:space:]]*$' OR COALESCE(${a}alt, '') ~* '(/| - )solo-frente[[:space:]]*$' THEN 0
+         WHEN COALESCE(${a}origen, '') LIKE 'auto/%' OR COALESCE(${a}origen, '') ~* '(/| - )(solo-)?espalda[[:space:]]*$' OR COALESCE(${a}alt, '') ~* '(/| - )(solo-)?espalda[[:space:]]*$' THEN 2 ELSE 1 END)`;
+
 /** Foto general: de exhibición y sin color. Va detrás de todo y sólo es portada si el producto no tiene otra foto. */
 const esGeneral = (f: { tipo: string; color_id: number | null }) => f.tipo === "exhibicion" && f.color_id === null;
 /** Lo mismo en SQL, como puesto: 0 las demás, 2 las manuales, 3 la tarjeta de colores y 4 la guía de talles (las dos automáticas). */
@@ -89,7 +101,8 @@ export async function tarjetas(pool: pg.Pool, productos: FilaProducto[], mostrar
       clave: c.clave,
       nombre: c.nombre,
       hex: c.hex,
-      foto: foto(frenteDe(c.id) ?? fotos.find((f) => f.tipo === "color" && f.color_id === c.id)),
+      foto: foto(frenteDe(c.id) ?? fotos.find((f) => f.tipo === "color" && f.color_id === c.id && puestoPortada(f) < 2)
+        ?? fotos.find((f) => f.color_id === c.id && puestoPortada(f) < 2)),
       hay: conStock.some((v) => v.color_id === c.id),
     }));
     // Sin foto sola de frente: la primera de exhibición; si no hay, la de color del primer color con stock.
@@ -105,7 +118,7 @@ export async function tarjetas(pool: pg.Pool, productos: FilaProducto[], mostrar
     // La del primer color con stock; si ese no la tiene, la de otro color (primero los que hay).
     const porColor = [...colores].sort((a, b) => Number(b.hay) - Number(a.hay))
       .map((c) => frenteDe((C.get(p.id) ?? []).find((x) => x.clave === c.clave)?.id)).find(Boolean);
-    const principal = frenteDe(idPrimer) ?? porColor ?? frentes[0] ?? ordenadas[0];
+    const principal = frenteDe(idPrimer) ?? porColor ?? frentes[0] ?? ordenadas.find((f) => puestoPortada(f) < 2);
     const resto = ordenadas.filter((f) => f !== principal);
     const sinGenerales = resto.filter((f) => !esGeneral(f));
     const modelos = sinGenerales.filter((f) => !vistaSola(f));
@@ -232,7 +245,8 @@ export async function fotosDelMenu(pool: pg.Pool): Promise<Array<{ categoria: st
        CROSS JOIN LATERAL (
          SELECT p.slug, p.nombre, f.clave, f.ancho, f.alto
            FROM tienda.productos p
-           JOIN LATERAL (SELECT clave, ancho, alto FROM tienda.fotos WHERE producto_id = p.id ORDER BY ${GENERAL_AL_FINAL()}, (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
+           JOIN LATERAL (SELECT clave, ancho, alto FROM tienda.fotos WHERE producto_id = p.id AND ${PUESTO_PORTADA()} < 2
+                          ORDER BY ${PUESTO_PORTADA()}, ${GENERAL_AL_FINAL()}, (tipo = 'exhibicion') DESC, orden, id LIMIT 1) f ON true
           WHERE ${PUBLICABLE} AND ${CON_STOCK}
             AND EXISTS (SELECT 1 FROM tienda.producto_categorias pcm JOIN tienda.categorias cm ON cm.id = pcm.categoria_id AND cm.visible
                          WHERE pcm.producto_id = p.id AND (cm.id = arriba.id OR cm.padre_id = arriba.id))
@@ -393,15 +407,19 @@ export async function paraMayorista(pool: pg.Pool) {
          FROM tienda.productos p LEFT JOIN tienda.guias_talles g ON g.id = p.guia_talles_id
         ORDER BY p.visible DESC, p.id`,
     ),
-    pool.query<{ producto_id: number; clave: string; color: string | null; skus: string[] | null }>(
-      `SELECT f.producto_id, f.clave, c.nombre AS color,
+    // El mayorista usa la primera como portada: va ordenada por la misma regla que la tienda.
+    pool.query<{ producto_id: number; clave: string; color: string | null; skus: string[] | null; puesto: number }>(
+      `SELECT f.producto_id, f.clave, c.nombre AS color, ${PUESTO_PORTADA("f.")} AS puesto,
               (SELECT array_agg(v.sku ORDER BY v.orden, v.id) FROM tienda.variantes v WHERE v.color_id = f.color_id) AS skus
          FROM tienda.fotos f LEFT JOIN tienda.producto_colores c ON c.id = f.color_id
-        ORDER BY f.producto_id, f.tipo = 'color', f.orden, f.id`,
+        ORDER BY f.producto_id, puesto, f.tipo = 'color', f.orden, f.id`,
     ),
   ]);
   const fotos = new Map<number, Array<{ clave: string; color: string | null; skus: string[] }>>();
+  // Sin ninguna que sirva de portada (sólo espaldas o tarjetas): no se manda nada.
+  const conPortada = new Set(fs.rows.filter((f) => f.puesto < 2).map((f) => f.producto_id));
   for (const f of fs.rows) {
+    if (!conPortada.has(f.producto_id)) continue;
     if (!fotos.has(f.producto_id)) fotos.set(f.producto_id, []);
     fotos.get(f.producto_id)!.push({ clave: f.clave, color: f.color, skus: f.skus ?? [] });
   }

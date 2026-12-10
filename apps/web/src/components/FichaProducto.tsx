@@ -24,8 +24,8 @@ import { src, srcVideo } from "@/lib/fotos";
  * al checkout). Sin stock en el color elegido: "Consultar por WhatsApp", con
  * el producto, el color y el talle ya escritos en el mensaje.
  */
-/** Primero las de modelo; al final la prenda sola, de frente y de espalda (sin cambiar el orden dentro de cada grupo). */
-const PUESTO = { frente: 1, espalda: 2 } as const;
+/** La portada es la prenda sola de frente; después las de modelo y al final la sola de espalda (sin cambiar el orden dentro de cada grupo). */
+const PUESTO = { frente: -1, espalda: 2 } as const;
 /** Y después de todo, las generales: las manuales, la tarjeta de colores y la guía de talles. */
 const puesto = (f: FotoPublica & { color?: string | null }) => puestoGeneral(f) ? 10 + puestoGeneral(f) : f.solo ? PUESTO[f.solo] : 0;
 const soloAlFinal = (fotos: FotoPublica[]) => [...fotos].sort((a, b) => puesto(a) - puesto(b));
