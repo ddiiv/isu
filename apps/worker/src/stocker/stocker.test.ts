@@ -29,7 +29,12 @@ const remera = (extra: Partial<CatalogoStocker["productos"][number]> = {}) => ({
 
 const limpiar = async () => {
   await pool.query("DELETE FROM tienda.productos WHERE stocker_id >= $1 AND stocker_id < $2", [BASE, BASE + 1000]);
+  await pool.query("DELETE FROM tienda.ajustes WHERE clave = 'bajasMasivasPendientes'");
 };
+const gorra = (id = BASE + 2) => ({
+  id, sku: "QA-W-GOR", titulo: "Gorra Hombre", descripcion: null, categoria: null, genero: null, modelo: null, precio: 500000,
+  variantes: [{ id: id + 100, sku: `QA-W-GOR-${id}`, color: null, talle: null, precio: null, cantidad: 3 }],
+});
 
 beforeAll(async () => { await migrar(pool); });
 beforeEach(limpiar);
@@ -37,6 +42,8 @@ afterAll(async () => { await limpiar(); await pool.end(); });
 
 const prod = async (stockerId: number) =>
   (await pool.query("SELECT * FROM tienda.productos WHERE stocker_id = $1", [stockerId])).rows[0];
+const ajustePendiente = async () =>
+  (await pool.query("SELECT valor FROM tienda.ajustes WHERE clave = 'bajasMasivasPendientes'")).rows[0]?.valor ?? null;
 const vars = async (stockerId: number) =>
   (await pool.query(
     `SELECT v.sku, v.talle, v.precio, v.stock, v.activo, c.clave AS color FROM tienda.variantes v
@@ -119,15 +126,91 @@ describe("catálogo", () => {
   });
 
   it("lo que se va de Stocker queda escondido (no borrado)", async () => {
-    await aplicarCatalogo(pool, catalogo([remera()]));
-    const r = await aplicarCatalogo(pool, catalogo([]));
+    await aplicarCatalogo(pool, catalogo([remera(), gorra()]));
+    // La baja se prueba con otro producto presente: un catálogo vacío no cuenta (ver más abajo).
+    const r = await aplicarCatalogo(pool, catalogo([gorra()]));
     expect(r.bajas).toBeGreaterThanOrEqual(1);
     const p = await prod(BASE + 1);
     expect(p.en_stocker).toBe(false);
     expect((await vars(BASE + 1)).every((v) => !v.activo)).toBe(true);
     // Vuelve: se reactiva con el mismo slug.
-    await aplicarCatalogo(pool, catalogo([remera()]));
+    await aplicarCatalogo(pool, catalogo([remera(), gorra()]));
     expect(await prod(BASE + 1)).toMatchObject({ en_stocker: true, slug: "remera-oversize-algodon" });
+    expect((await vars(BASE + 1)).every((v) => v.activo)).toBe(true);
+  });
+
+  it("un catálogo vacío no esconde nada", async () => {
+    await aplicarCatalogo(pool, catalogo([remera()]));
+    const r = await aplicarCatalogo(pool, catalogo([]));
+    expect(r).toMatchObject({ bajas: 0, frenado: "vacio" });
+    expect((await prod(BASE + 1)).en_stocker).toBe(true);
+    expect((await vars(BASE + 1)).every((v) => v.activo)).toBe(true);
+    // Tampoco confirmándolo con una segunda pasada igual.
+    expect((await aplicarCatalogo(pool, catalogo([]))).frenado).toBe("vacio");
+    expect((await prod(BASE + 1)).en_stocker).toBe(true);
+  });
+
+  it("baja masiva: se frena la primera pasada y se aplica si la siguiente pide lo mismo", async () => {
+    const treinta = Array.from({ length: 30 }, (_, i) => gorra(BASE + 200 + i));
+    await aplicarCatalogo(pool, catalogo(treinta));
+    const solo = catalogo([treinta[0]!]);
+    expect(await aplicarCatalogo(pool, solo)).toMatchObject({ bajas: 0, frenado: "masivo" });
+    expect((await prod(BASE + 201)).en_stocker).toBe(true);
+    expect(await ajustePendiente()).toBe(29);
+    const r = await aplicarCatalogo(pool, solo);
+    expect(r.bajas).toBe(29);
+    expect(r.frenado).toBeUndefined();
+    expect((await prod(BASE + 201)).en_stocker).toBe(false);
+    expect((await prod(BASE + 200)).en_stocker).toBe(true);
+    expect(await ajustePendiente()).toBeNull();
+  });
+
+  it("baja masiva que no se repite igual (tropiezo pasajero) no esconde nada", async () => {
+    const treinta = Array.from({ length: 30 }, (_, i) => gorra(BASE + 200 + i));
+    await aplicarCatalogo(pool, catalogo(treinta));
+    expect((await aplicarCatalogo(pool, catalogo([treinta[0]!]))).frenado).toBe("masivo");
+    // Stocker vuelve a traer todo: se limpia el pendiente y nada quedó escondido.
+    const r = await aplicarCatalogo(pool, catalogo(treinta));
+    expect(r.bajas).toBe(0);
+    expect(await ajustePendiente()).toBeNull();
+    expect((await prod(BASE + 201)).en_stocker).toBe(true);
+  });
+
+  it("una variante que falta se oculta y si vuelve se reactiva (lo oculto a mano sigue oculto)", async () => {
+    await aplicarCatalogo(pool, catalogo([remera()]));
+    const p2 = remera();
+    p2.variantes = p2.variantes.filter((v) => v.sku !== "QA-W-REM-NEG-L");
+    await aplicarCatalogo(pool, catalogo([p2]));
+    expect((await vars(BASE + 1)).find((v) => v.sku === "QA-W-REM-NEG-L")!.activo).toBe(false);
+    await pool.query("UPDATE tienda.variantes SET oculta = true WHERE sku = 'QA-W-REM-NEG-M'");
+    await aplicarCatalogo(pool, catalogo([remera()]));
+    const v = await vars(BASE + 1);
+    expect(v.find((x) => x.sku === "QA-W-REM-NEG-L")!.activo).toBe(true);
+    expect(v.find((x) => x.sku === "QA-W-REM-NEG-M")!.activo).toBe(false);
+  });
+
+  it("lo que tiene historia no se borra: la fila de la variante y el pedido que la nombra siguen", async () => {
+    await aplicarCatalogo(pool, catalogo([remera(), gorra()]));
+    const antes = (await pool.query("SELECT id FROM tienda.variantes WHERE sku = 'QA-W-REM-BLA-M'")).rows[0].id;
+    const p2 = remera();
+    p2.variantes = p2.variantes.filter((v) => v.color === "Negro");
+    await aplicarCatalogo(pool, catalogo([p2, gorra()]));
+    await aplicarCatalogo(pool, catalogo([gorra()])); // y después se va el producto entero
+    expect((await pool.query("SELECT activo FROM tienda.variantes WHERE id = $1", [antes])).rows).toEqual([{ activo: false }]);
+    expect((await pool.query("SELECT count(*)::int n FROM tienda.productos WHERE id = (SELECT producto_id FROM tienda.variantes WHERE id = $1)", [antes])).rows[0].n).toBe(1);
+  });
+
+  it("producto recreado en Stocker (id nuevo, mismo agrupador) conserva slug y fila", async () => {
+    await aplicarCatalogo(pool, catalogo([remera()]));
+    const antes = await prod(BASE + 1);
+    const nuevo = remera({ id: BASE + 9 });
+    nuevo.variantes = nuevo.variantes.map((v, i) => ({ ...v, id: BASE + 90 + i }));
+    const r = await aplicarCatalogo(pool, catalogo([nuevo]));
+    expect(r.nuevos).toBe(0);
+    expect(await prod(BASE + 1)).toBeUndefined();
+    expect(await prod(BASE + 9)).toMatchObject({ id: antes.id, slug: "remera-oversize-algodon", en_stocker: true });
+    expect((await vars(BASE + 9)).every((v) => v.activo)).toBe(true);
+    expect((await pool.query("SELECT count(*)::int n FROM tienda.productos WHERE stocker_padre = 'QA-W-REM'")).rows[0].n).toBe(1);
   });
 
   it("una variante que desaparece se desactiva; un color que desaparece también", async () => {

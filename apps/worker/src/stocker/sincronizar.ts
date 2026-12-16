@@ -29,7 +29,14 @@ export interface ResultadoCatalogo {
   cambios: number;
   /** slugs de productos con algún cambio visible, para invalidar sus páginas */
   afectados: string[];
+  /** por qué esta pasada no dio de baja nada aunque faltaban cosas (ver `decidirBajas`) */
+  frenado?: "vacio" | "masivo";
 }
+
+// Una baja masiva (más de este número y más de la mitad de lo que se ofrece) no se aplica a la
+// primera: tiene que repetirse igual en la pasada siguiente. Un tropiezo pasajero no esconde nada.
+const BAJA_MASIVA = 20;
+const CLAVE_PENDIENTE = "bajasMasivasPendientes";
 
 interface Arbol {
   raiz: Map<string, number>;
@@ -78,6 +85,32 @@ async function ajuste<T>(db: pg.Pool, clave: string, porDefecto: T): Promise<T> 
   return rows[0]?.valor ?? porDefecto;
 }
 
+/**
+ * ¿Se pueden esconder las variantes que ya no vienen? Lo que falta en la foto de Stocker es una
+ * baja, pero una respuesta vacía o recortada no puede esconder la tienda entera.
+ */
+async function decidirBajas(pool: pg.Pool, idsVariantes: number[]): Promise<{ permitir: boolean; frenado?: "vacio" | "masivo" }> {
+  if (!idsVariantes.length) return { permitir: false, frenado: "vacio" };
+  const { rows } = await pool.query<{ activas: number; saldrian: number }>(
+    `SELECT count(*)::int AS activas, count(*) FILTER (WHERE NOT (v.stocker_id = ANY($1::int[])))::int AS saldrian
+       FROM tienda.variantes v JOIN tienda.productos p ON p.id = v.producto_id
+      WHERE p.stocker_id IS NOT NULL AND p.en_stocker AND v.activo AND v.stocker_id IS NOT NULL`,
+    [idsVariantes],
+  );
+  const { activas, saldrian } = rows[0]!;
+  const pendiente = await ajuste<number | null>(pool, CLAVE_PENDIENTE, null);
+  if (saldrian > BAJA_MASIVA && saldrian > activas / 2 && pendiente !== saldrian) {
+    await pool.query(
+      `INSERT INTO tienda.ajustes (clave, valor, actualizado_por) VALUES ($1, $2::jsonb, 'worker')
+       ON CONFLICT (clave) DO UPDATE SET valor = EXCLUDED.valor, actualizado_en = now()`,
+      [CLAVE_PENDIENTE, JSON.stringify(saldrian)],
+    );
+    return { permitir: false, frenado: "masivo" };
+  }
+  if (pendiente !== null) await pool.query("DELETE FROM tienda.ajustes WHERE clave = $1", [CLAVE_PENDIENTE]);
+  return { permitir: true };
+}
+
 export async function aplicarCatalogo(pool: pg.Pool, cat: CatalogoStocker): Promise<ResultadoCatalogo> {
   const publicarNuevos = await ajuste(pool, "publicarNuevos", true);
   const arbol = await leerArbol(pool);
@@ -100,13 +133,18 @@ export async function aplicarCatalogo(pool: pg.Pool, cat: CatalogoStocker): Prom
     .map((p) => ({ ...p, variantes: p.variantes.filter((v) => (v.precio ?? p.precio) !== null) }))
     .filter((p) => p.variantes.length > 0);
 
+  // Con la lista cortada (`truncado`) no se sabe qué faltó de verdad: no se da de baja nada.
+  const bajas = cat.truncado ? { permitir: false } : await decidirBajas(pool, vendibles.flatMap((p) => p.variantes.map((v) => v.id)));
+  if ("frenado" in bajas) res.frenado = bajas.frenado;
+  const ctxBase = { existentes, usados, arbol, publicarNuevos, permitirBajas: bajas.permitir, idsCatalogo: vendibles.map((p) => p.id) };
+
   for (let i = 0; i < vendibles.length; i += TANDA) {
     const tanda = vendibles.slice(i, i + TANDA);
     const cli = await pool.connect();
     try {
       await cli.query("BEGIN");
       for (const p of tanda) {
-        const cambios = await aplicarProducto(cli, p, cat.generado, { existentes, usados, arbol, publicarNuevos });
+        const cambios = await aplicarProducto(cli, p, cat.generado, ctxBase);
         res.productos++;
         res.variantes += p.variantes.length;
         if (cambios.nuevo) res.nuevos++;
@@ -122,24 +160,23 @@ export async function aplicarCatalogo(pool: pg.Pool, cat: CatalogoStocker): Prom
   }
 
   // Lo que ya no viene de Stocker (baja, pasó a feria, quedó sin precio) se esconde. No se borra:
-  // conserva sus fotos y su slug por si vuelve. Con la lista cortada (`truncado`) no se sabe qué
-  // faltó de verdad: no se da de baja nada.
-  if (cat.truncado) { res.afectados = [...afectados]; return res; }
+  // conserva sus fotos y su slug por si vuelve.
+  if (!bajas.permitir) { res.afectados = [...afectados]; return res; }
   const ids = vendibles.map((p) => p.id);
-  const bajas = await pool.query<{ slug: string }>(
+  const bajasP = await pool.query<{ slug: string }>(
     `UPDATE tienda.productos SET en_stocker = false, actualizado_en = now()
       WHERE stocker_id IS NOT NULL AND en_stocker AND NOT (stocker_id = ANY($1::int[]))
       RETURNING slug`,
     [ids],
   );
-  if (bajas.rowCount) {
+  if (bajasP.rowCount) {
     await pool.query(
       `UPDATE tienda.variantes v SET activo = false, actualizado_en = now()
          FROM tienda.productos p WHERE p.id = v.producto_id AND NOT p.en_stocker AND v.activo`,
     );
-    for (const b of bajas.rows) afectados.add(b.slug);
+    for (const b of bajasP.rows) afectados.add(b.slug);
   }
-  res.bajas = bajas.rowCount ?? 0;
+  res.bajas = bajasP.rowCount ?? 0;
   res.cambios += res.bajas;
   res.afectados = [...afectados];
   return res;
@@ -149,12 +186,30 @@ async function aplicarProducto(
   cli: pg.PoolClient,
   p: ProductoStocker,
   generado: string,
-  ctx: { existentes: Map<number, { id: number; slug: string }>; usados: Set<string>; arbol: Arbol; publicarNuevos: boolean },
+  ctx: { existentes: Map<number, { id: number; slug: string }>; usados: Set<string>; arbol: Arbol; publicarNuevos: boolean; permitirBajas: boolean; idsCatalogo: number[] },
 ): Promise<{ n: number; nuevo: boolean; slug: string }> {
   let n = 0;
   let nuevo = false;
   let actual = ctx.existentes.get(p.id);
 
+  if (!actual) {
+    // Producto recreado en Stocker (id nuevo, mismo agrupador): reengancha el que ya no viene, así
+    // conserva slug, fotos y SEO en vez de duplicarse.
+    const viejo = await cli.query<{ id: number; slug: string; stocker_id: number }>(
+      `SELECT id, slug, stocker_id FROM tienda.productos
+        WHERE stocker_padre = $1 AND stocker_id IS NOT NULL AND eliminado_en IS NULL AND NOT (stocker_id = ANY($2::int[]))
+        ORDER BY id DESC LIMIT 1`,
+      [p.sku, ctx.idsCatalogo],
+    );
+    if (viejo.rows[0]) {
+      const v = viejo.rows[0];
+      await cli.query("UPDATE tienda.productos SET stocker_id = $2 WHERE id = $1", [v.id, p.id]);
+      ctx.existentes.delete(v.stocker_id);
+      actual = { id: v.id, slug: v.slug };
+      ctx.existentes.set(p.id, actual);
+      n++;
+    }
+  }
   if (!actual) {
     const slug = slugLibre(p.titulo, p.id, ctx.usados);
     const { rows } = await cli.query<{ id: number }>(
@@ -230,11 +285,13 @@ async function aplicarProducto(
     [productoId, claves, claves.map((k) => colores.get(k)!.nombre), claves.map((k) => (k === COLOR_UNICO.clave ? null : hexDeColor(colores.get(k)!.nombre))), claves.map((k) => colores.get(k)!.orden)],
   );
   n += col.rowCount ?? 0;
-  const off = await cli.query(
-    "UPDATE tienda.producto_colores SET activo = false WHERE producto_id = $1 AND activo AND NOT (clave = ANY($2::text[]))",
-    [productoId, claves],
-  );
-  n += off.rowCount ?? 0;
+  if (ctx.permitirBajas) {
+    const off = await cli.query(
+      "UPDATE tienda.producto_colores SET activo = false WHERE producto_id = $1 AND activo AND NOT (clave = ANY($2::text[]))",
+      [productoId, claves],
+    );
+    n += off.rowCount ?? 0;
+  }
   const idsColor = new Map<string, number>();
   {
     const { rows } = await cli.query<{ id: number; clave: string }>(
@@ -282,11 +339,13 @@ async function aplicarProducto(
     ],
   );
   n += vr.rowCount ?? 0;
-  const vOff = await cli.query(
-    "UPDATE tienda.variantes SET activo = false, actualizado_en = now() WHERE producto_id = $1 AND activo AND NOT (stocker_id = ANY($2::int[]))",
-    [productoId, vs.map((v) => v.stockerId)],
-  );
-  n += vOff.rowCount ?? 0;
+  if (ctx.permitirBajas) {
+    const vOff = await cli.query(
+      "UPDATE tienda.variantes SET activo = false, actualizado_en = now() WHERE producto_id = $1 AND activo AND NOT (stocker_id = ANY($2::int[]))",
+      [productoId, vs.map((v) => v.stockerId)],
+    );
+    n += vOff.rowCount ?? 0;
+  }
 
   return { n, nuevo, slug: actual.slug };
 }

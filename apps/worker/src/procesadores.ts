@@ -114,6 +114,7 @@ export function crearProcesadores(deps?: Dependencias, extras: Extras = {}): Rec
         // Los renglones de stock son muchos (uno por venta): se guardan una semana.
         await d.pool.query("DELETE FROM tienda.sincronizaciones WHERE tipo = 'stock' AND inicio < now() - interval '7 days'");
         if (cat.truncado) console.warn(`[stocker] el catálogo vino cortado (truncado): se aplicaron ${cat.productos.length} productos y no se dio de baja ninguno.`);
+        if (r.frenado) console.warn(`[stocker] bajas frenadas (${r.frenado}): ${r.frenado === "vacio" ? "el catálogo no trajo ninguna variante vendible" : "baja masiva, se aplica si la próxima pasada pide lo mismo"}.`);
         return { ...r, afectados: r.afectados.length, sinLocalesOnline: cat.sinLocalesOnline, truncado: cat.truncado };
       },
 

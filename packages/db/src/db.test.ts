@@ -26,8 +26,15 @@ async function tablasDe(esquema: string) {
 }
 
 let publicAntes: Awaited<ReturnType<typeof tablasDe>>;
+let ficticia = false;
 
 beforeAll(async () => {
+  // En una base descartable vacía (CI, runner local) no hay tablas de Stocker: se crea una de mentira
+  // para que "no toca el esquema public" compare contra algo real. En stocker_test no hace falta.
+  if (!(await tablasDe("public")).length) {
+    await pool.query("CREATE TABLE public.qa_stocker_ficticia (id int PRIMARY KEY, nombre text)");
+    ficticia = true;
+  }
   publicAntes = await tablasDe("public");
   await pool.query("DROP SCHEMA IF EXISTS tienda CASCADE");
 });
@@ -40,6 +47,7 @@ afterAll(async () => {
   await pool.query(`DELETE FROM tienda.productos WHERE (stocker_padre, slug) IN
     (('ISUTEST', 'test'), ('ISUOTRO', 'otro'), ('ISUCARRERA', 'carrera'), ('ISU-C1', 'remera-basica-algodon'), ('ISU-C1', 'otra-c1'), ('X', 'dup-c1'))`).catch(() => {});
   await pool.query("DELETE FROM tienda.pedidos WHERE email IN ('a@b.c', 'qa-db@test.com', 'qa-db-envio@test.com')").catch(() => {});
+  if (ficticia) await pool.query("DROP TABLE IF EXISTS public.qa_stocker_ficticia").catch(() => {});
   await pool.end();
 });
 
